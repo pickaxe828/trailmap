@@ -2,8 +2,9 @@ name: Release
 
 # Every merge to main is released once CI has passed on it: the version is the latest `vX.Y.Z` release with the patch
 # number raised by one, or `packages/extension/package.json`'s version when that is higher (set it there to start a
-# new minor or major). Running the workflow by hand makes a draft release to inspect. A pull request that changes
-# this workflow builds every asset but publishes nothing.
+# new minor or major). Each release is then signed by Mozilla and submitted to addons.mozilla.org (the `amo` job).
+# Running the workflow by hand makes a draft release to inspect and skips Mozilla. A pull request that changes this
+# workflow or the AMO files builds every asset but publishes nothing.
 on:
   workflow_run:
     workflows: [CI]
@@ -15,7 +16,7 @@ on:
         description: 'Version for the draft release, e.g. 0.1.0'
         required: true
   pull_request:
-    paths: ['.github/workflows/release.yml', '.github/release-notes.md']
+    paths: ['.github/workflows/release.yml', '.github/release-notes.md', '.github/amo/**']
 
 permissions:
   contents: read
@@ -89,8 +90,6 @@ jobs:
     timeout-minutes: 15
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
-      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,12 +112,6 @@ jobs:
           mkdir -p dist
           cp "packages/extension/.output/trailmapextension-$VERSION-chrome.zip" "dist/trailmap-$VERSION-chrome.zip"
           cp "packages/extension/.output/trailmapextension-$VERSION-firefox.zip" "dist/trailmap-$VERSION-firefox.zip"
-      # Only a real release is signed: AMO accepts each version once, so a dry run must not use it up.
-      - name: Sign the Firefox build (unlisted)
-        if: github.event_name == 'workflow_run' && env.AMO_JWT_ISSUER != '' && env.AMO_JWT_SECRET != ''
-        run: |
-          bun run sign:firefox --upload-source-code "packages/extension/.output/trailmapextension-$VERSION-sources.zip"
-          cp packages/extension/.output/firefox-signed/*.xpi "dist/trailmap-$VERSION-firefox.xpi"
       - uses: actions/upload-artifact@v4
         with:
           name: extension
@@ -200,3 +193,72 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           { echo "## Release dry run ($VERSION)"; echo; echo '```'; ls -l dist; echo; cat dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Mozilla accepts each version number once across both of its channels, so the store gets X.Y.Z and the build
+  # attached here is signed as X.Y.Z.1. This runs after the GitHub Release exists, so a problem on Mozilla's side never
+  # holds the release back; rerunning the job skips the signed .xpi if the release already has it. On a pull request it
+  # only builds the store version and checks its source archive.
+  amo:
+    needs: [version, release]
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      MOZILLA_API_JWT_ISSUER: ${{ secrets.MOZILLA_API_JWT_ISSUER }}
+      MOZILLA_API_JWT_SECRET: ${{ secrets.MOZILLA_API_JWT_SECRET }}
+      WEB_EXT_API_KEY: ${{ secrets.MOZILLA_API_JWT_ISSUER }}
+      WEB_EXT_API_SECRET: ${{ secrets.MOZILLA_API_JWT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: Check the Mozilla API keys
+        if: github.event_name == 'workflow_run'
+        run: |
+          [ -n "$MOZILLA_API_JWT_ISSUER" ] && [ -n "$MOZILLA_API_JWT_SECRET" ] || {
+            echo "::error::Add the MOZILLA_API_JWT_ISSUER and MOZILLA_API_JWT_SECRET repository secrets"; exit 1; }
+      - name: Sign the GitHub build (unlisted) and attach it
+        if: github.event_name == 'workflow_run'
+        run: |
+          xpi="trailmap-$VERSION-firefox.xpi"
+          if gh release view "v$VERSION" --json assets -q '.assets[].name' | grep -qxF "$xpi"; then
+            echo "v$VERSION already has $xpi"; exit 0
+          fi
+          .github/amo/build.sh "$VERSION.1" amo/unlisted
+          bunx web-ext sign --channel unlisted --source-dir packages/extension/.output/firefox-mv3 \
+            --artifacts-dir amo/unlisted/signed --upload-source-code amo/unlisted/source.zip
+          mkdir -p dist
+          cp amo/unlisted/signed/*.xpi "dist/$xpi"
+          gh release download "v$VERSION" --pattern SHA256SUMS --dir dist
+          (cd dist && sha256sum -- "$xpi" >> SHA256SUMS && cat SHA256SUMS)
+          gh release upload "v$VERSION" "dist/$xpi" dist/SHA256SUMS --clobber
+      - name: Build the store version
+        run: |
+          .github/amo/build.sh "$VERSION" amo/listed
+          bun run lint:firefox
+      # Reviewers rebuild from the archive, so prove it reproduces the package exactly before sending it.
+      - name: Rebuild from the source archive
+        run: |
+          rebuild=$(mktemp -d)
+          unzip -q amo/listed/source.zip -d "$rebuild"
+          (cd "$rebuild" && bun install --frozen-lockfile && bun run build:firefox)
+          diff -r packages/extension/.output/firefox-mv3 "$rebuild/packages/extension/.output/firefox-mv3"
+          echo "The source archive rebuilds the store version $VERSION exactly." >> "$GITHUB_STEP_SUMMARY"
+      - name: Set the store privacy policy
+        if: github.event_name == 'workflow_run'
+        run: bun packages/extension/scripts/amo-privacy-policy.ts docs/PRIVACY.md
+      - name: Submit to the store (listed)
+        if: github.event_name == 'workflow_run'
+        run: |
+          bunx web-ext sign --channel listed --amo-metadata .github/amo/metadata.json --approval-timeout 0 \
+            --source-dir packages/extension/.output/firefox-mv3 --artifacts-dir amo/listed/signed \
+            --upload-source-code amo/listed/source.zip
+          echo "Trailmap $VERSION was submitted to addons.mozilla.org for review." >> "$GITHUB_STEP_SUMMARY"
