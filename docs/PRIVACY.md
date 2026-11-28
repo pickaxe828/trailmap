@@ -1,0 +1,28 @@
+Trailmap privacy policy
+
+Trailmap keeps what it records on your computer. It has no Trailmap servers, no accounts, no analytics, no advertising and no tracking. The developer never receives your data.
+
+WHAT TRAILMAP RECORDS
+
+- The pages you visit: address, title, time, the page you came from and how long you were active on it.
+- The text of pages it reads, so it can build trails, notes and a concept graph. This includes PDFs you open, Hacker News threads, the title and description of YouTube videos and, only if you turn them on, Reddit threads and AI chat answers.
+- Your search queries and Google AI Mode questions.
+- Your own highlights, stars and notes.
+
+All of this is stored in the browser's storage for the extension, on your computer. Trailmap skips mail, banking, payment, chat and social sites by default, never reads pages with password fields, and lets you pause recording, skip any site, forget any page or delete everything.
+
+WHEN DATA LEAVES YOUR COMPUTER
+
+1. AI notes (optional). If you connect a model provider in Trailmap's local companion program, Trailmap sends the text needed for each task (page text, your notes, concepts) to the provider you chose: OpenAI (Sign in with ChatGPT), Anthropic (your API key) or Ollama running on your own computer. Every request is listed in Settings, Sent to model. The provider's own privacy policy applies to what it receives. With no provider connected, nothing is sent.
+2. The embedding model. The first time it is needed, Trailmap downloads the MiniLM model files from Hugging Face. Only the download request is sent, never your data.
+3. Pages you are already viewing. To read a PDF or a YouTube video's description, Trailmap requests the same address again from the site you are on. In Firefox it may also request that site's icon.
+
+Exports to an Obsidian vault are written to a folder on your computer by the companion.
+
+THE COMPANION
+
+The companion is a program that runs on your computer. It keeps provider credentials in the macOS Keychain (or a file in ~/.trailmap on other systems), never in the browser. Its log (~/.trailmap/companion.log) never contains keys or page text.
+
+CHANGES
+
+This policy is published with the source code and updated with each release.
