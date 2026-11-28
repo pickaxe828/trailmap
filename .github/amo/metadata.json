@@ -1,0 +1,8 @@
+{
+  "categories": { "firefox": ["search-tools", "bookmarks"] },
+  "summary": { "en-US": "Turns learning-oriented browsing into trails, field notes and a concept graph, stored on your computer." },
+  "version": {
+    "license": "all-rights-reserved",
+    "approval_notes": "Source: the attached archive is the Bun monorepo this add-on is built from; BUILD.md at its root has the steps (Bun 1.4.2: `bun install --frozen-lockfile && bun run build:firefox`, output in packages/extension/.output/firefox-mv3).\n\nnativeMessaging talks to Trailmap's optional local companion (packages/companion in the archive), which holds model-provider credentials outside the browser. The add-on works without it.\n\n<all_urls> is needed to record and read the pages the user visits; mail, banking, payment, chat and social sites are skipped by default (packages/extension/src/privacy/default-deny-list.ts) and pages with password fields are never read.\n\nThe only remote fetch from extension pages is the MiniLM embedding model's weights (Hugging Face, via transformers.js) on first use. No remote code is loaded; 'wasm-unsafe-eval' is for the bundled ONNX runtime's WebAssembly."
+  }
+}

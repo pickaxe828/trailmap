@@ -12,7 +12,7 @@
     "build:extension": "bun run --cwd packages/extension build",
     "build:firefox": "bun run --cwd packages/extension build --browser firefox --mv3",
     "lint:firefox": "web-ext lint --source-dir packages/extension/.output/firefox-mv3",
-    "sign:firefox": "WEB_EXT_API_KEY=\"${AMO_JWT_ISSUER:?Set AMO_JWT_ISSUER}\" WEB_EXT_API_SECRET=\"${AMO_JWT_SECRET:?Set AMO_JWT_SECRET}\" web-ext sign --channel unlisted --source-dir packages/extension/.output/firefox-mv3 --artifacts-dir packages/extension/.output/firefox-signed",
+    "sign:firefox": "WEB_EXT_API_KEY=\"${MOZILLA_API_JWT_ISSUER:?Set MOZILLA_API_JWT_ISSUER}\" WEB_EXT_API_SECRET=\"${MOZILLA_API_JWT_SECRET:?Set MOZILLA_API_JWT_SECRET}\" web-ext sign --channel unlisted --source-dir packages/extension/.output/firefox-mv3 --artifacts-dir packages/extension/.output/firefox-signed",
     "build:companion": "bun run --cwd packages/companion build",
     "dev": "bun run --cwd packages/extension dev",
     "e2e": "bunx playwright test --config e2e/playwright.config.ts",

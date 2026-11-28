@@ -8,8 +8,9 @@
   3. Choose **Load unpacked** and pick that folder.
   - To update later, unzip the new version over the same folder and click **Reload**. The extension ID is always `boahmdajmiicaicaopfgkcdaahidmalm`.
 - **Firefox or Zen:**
-  - If this release has `trailmap-{{VERSION}}-firefox.xpi`, open `about:addons` and choose ⚙ → **Install Add-on From File…**.
-  - Otherwise, unzip `trailmap-{{VERSION}}-firefox.zip`, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and pick its `manifest.json`. Temporary add-ons are removed when the browser restarts.
+  - **From addons.mozilla.org:** search for [Trailmap](https://addons.mozilla.org/firefox/search/?q=Trailmap). Each version appears there once Mozilla's review approves it.
+  - **From this release:** download `trailmap-{{VERSION}}-firefox.xpi`, open `about:addons`, and choose ⚙ → **Install Add-on From File…**. It is signed by Mozilla, appears here a few minutes after the release, and shows as version {{VERSION}}.1. Mozilla accepts each version number once, and the store build uses {{VERSION}}.
+  - **For testing:** unzip `trailmap-{{VERSION}}-firefox.zip`, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and pick its `manifest.json`. The browser removes it on restart.
 
 **2. The companion** (needed for AI notes, Ask and Obsidian sync)
 
