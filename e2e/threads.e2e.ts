@@ -141,7 +141,7 @@ test('a one-tap suggestion groups two sessions; detaching restores their Expedit
     .toEqual(['expeditions-start', 'thread-detach']);
 });
 
-test('marking an expedition as learning generates field notes; marking it not learning clears them', async ({
+test('marking an expedition as learning generates field notes; marking it non-learning clears them', async ({
   context, openExtensionPage,
 }, info) => {
   const panel = await openExtensionPage('sidepanel.html');
@@ -167,7 +167,7 @@ test('marking an expedition as learning generates field notes; marking it not le
   const finding = expeditionsPage.getByText(/A tombstone records/);
   await expect(finding).toBeVisible();
   await expeditionsPage.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'learning.png') : info.outputPath('learning.png') });
-  await expeditionsPage.getByRole('button', { name: 'Mark as not learning' }).click();
+  await expeditionsPage.getByRole('button', { name: 'Mark as non-learning' }).click();
   await expect(finding).toHaveCount(0);
   await expeditionsPage.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(finding).toBeVisible();

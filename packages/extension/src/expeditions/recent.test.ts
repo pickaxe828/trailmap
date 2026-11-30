@@ -28,18 +28,18 @@ const seedVisits = () => db.visits.bulkPut(['a', 'b'].map((id) => ({ id: `v-${id
 test('Recent changes list organise actions from the log, newest first, and survive reopening the database', async () => {
   await db.expeditions.bulkPut([expedition('a', { title: 'Vector clocks' }), expedition('b', { title: 'Delete markers' })]);
   await seedVisits();
-  await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   await correct({ action: 'merge', intoId: 'a', fromIds: ['b'] });
   db.close();
   db = openTrailmapDb(name);
   const recent = await readRecentChanges(db);
   expect(recent.map(({ label }) => label)).toEqual([
-    'Merged “Vector clocks” and “Delete markers”', 'Marked “Vector clocks” as not learning']);
+    'Merged “Vector clocks” and “Delete markers”', 'Marked “Vector clocks” as non-learning']);
 });
 
 test('an undone change leaves Recent changes, and undo entries never appear', async () => {
   await db.expeditions.bulkPut([expedition('a')]);
-  const id = await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  const id = await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   expect(await readRecentChanges(db)).toHaveLength(1);
   await correct({ action: 'undo', correctionId: id! });
   expect(await readRecentChanges(db)).toEqual([]);
@@ -47,7 +47,7 @@ test('an undone change leaves Recent changes, and undo entries never appear', as
 
 test('Recent changes keep only the latest 20', async () => {
   await db.expeditions.put(expedition('a'));
-  for (let index = 0; index < 22; index++) await correct({ action: 'classify', kind: index % 2 ? 'learning' : 'errand', expeditionIds: ['a'] });
+  for (let index = 0; index < 22; index++) await correct({ action: 'classify', kind: index % 2 ? 'learning' : 'non_learning', expeditionIds: ['a'] });
   const recent = await readRecentChanges(db);
   expect(recent).toHaveLength(20);
   expect(recent[0]!.at).toBeGreaterThan(recent[19]!.at);
@@ -70,7 +70,7 @@ test('a merge can be undone after reloading, restoring both expeditions', async 
 
 test('undo is refused as a conflict when a later change touched the same expedition', async () => {
   await db.expeditions.put(expedition('a'));
-  const first = await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  const first = await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   await correct({ action: 'classify', kind: 'learning', expeditionIds: ['a'] });
   expect(await correct({ action: 'undo', correctionId: first! })).toBeNull();
   expect(await undoRefusal(db, first!)).toBe('conflict');
@@ -82,7 +82,7 @@ test('undo never brings back forgotten data and says it was forgotten', async ()
   await db.visits.put({ id: 'source', title: 'Source', url, canonicalUrl: url, tabId: 1, parentVisitId: null,
     transition: 'typed', startedAt: 0, activeMs: 65_000, scrollDepth: 1, engagement: 'read', expeditionId: null });
   await db.expeditions.put(expedition('a', { title: 'Private title', fieldNotes: 'Private copied text', notesSource: { visitIds: ['source'], canonicalUrls: [url] } }));
-  const id = await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  const id = await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   expect(await readRecentChanges(db)).toHaveLength(1);
   await createCorrections(options()).forgetSite('forgettable.test');
   expect(await readRecentChanges(db)).toEqual([]);
@@ -94,7 +94,7 @@ test('undo never brings back forgotten data and says it was forgotten', async ()
 
 test('an already undone change is reported as undone', async () => {
   await db.expeditions.put(expedition('a'));
-  const id = await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  const id = await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   await correct({ action: 'undo', correctionId: id! });
   expect(await undoRefusal(db, id!)).toBe('undone');
 });

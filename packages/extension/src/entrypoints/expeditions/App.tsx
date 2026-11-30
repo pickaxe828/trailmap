@@ -53,13 +53,13 @@ function DateSection<T>({ section, renderCard }: { section: ExpeditionsSection<T
 
 export function App() {
   const result = useLiveData(readExpeditionsResearch);
-  const { items = [], other = [], targets = [], merges, noted } = result?.data ?? {};
-  const { researchSections, otherSections } = useMemo(() => {
+  const { items = [], nonLearning = [], targets = [], merges, noted } = result?.data ?? {};
+  const { researchSections, nonLearningSections } = useMemo(() => {
     const now = Date.now();
     const zone = localTimeZone();
     return {
       researchSections: expeditionsSections(result?.data?.items ?? [], expeditionsCardTime, now, zone),
-      otherSections: expeditionsSections(result?.data?.other ?? [], sessionEnd, now, zone),
+      nonLearningSections: expeditionsSections(result?.data?.nonLearning ?? [], sessionEnd, now, zone),
     };
   }, [result?.data]);
   const recent = useLiveData(readRecentChanges)?.data ?? [];
@@ -70,7 +70,7 @@ export function App() {
   const selectButton = useRef<HTMLButtonElement>(null);
   const searchRegion = useRef<HTMLElement>(null);
   const focusSearch = useCallback(() => searchRegion.current?.querySelector('input')?.focus(), []);
-  const standalone = [...items.flatMap((item) => item.kind === 'expedition' ? [item.expedition] : []), ...other];
+  const standalone = [...items.flatMap((item) => item.kind === 'expedition' ? [item.expedition] : []), ...nonLearning];
   const threadCards = items.filter((item) => item.kind === 'thread');
   const selectedThreads = threadCards.filter(({ thread }) => selection.includes(thread.id));
   const selectedExpeditions = standalone.filter(({ id }) => selection.includes(id));
@@ -135,10 +135,10 @@ export function App() {
       <ExpeditionsSearch regionRef={searchRegion} ask={<AskBox />}>
         {!result && <Text>Loading your Expeditions…</Text>}
         {result?.error && <Text role="alert">Could not load your expeditions. Try reloading the page.</Text>}
-        {result?.data && !items.length && !other.length && <Text>Your expeditions will appear here as you browse.</Text>}
+        {result?.data && !items.length && !nonLearning.length && <Text>Your expeditions will appear here as you browse.</Text>}
         {digest && <DigestSection digests={digest.digests} working={digest.working} />}
         <RecentChanges changes={recent} busy={busy} undo={(id) => void run({ action: 'undo', correctionId: id })} />
-        {(items.length > 0 || other.length > 0) && (
+        {(items.length > 0 || nonLearning.length > 0) && (
           <VStack as="section" gap={4} aria-labelledby="expeditions-heading">
             <HStack justify="between" align="center" gap={2} wrap="wrap">
               <Heading level={2} id="expeditions-heading">Browse by date</Heading>
@@ -155,7 +155,7 @@ export function App() {
                     <DropdownMenu button={{ label: 'Add to thread…', variant: 'secondary', isDisabled: busy || !addChoices.length }} items={addChoices} />
                     {button('Merge into one expedition', planOrganisation(selected, { action: 'merge' }))}
                     {button('Mark as learning', planOrganisation(selected, { action: 'classify', kind: 'learning' }))}
-                    {button('Mark as not learning', planOrganisation(selected, { action: 'classify', kind: 'errand' }))}
+                    {button('Mark as non-learning', planOrganisation(selected, { action: 'classify', kind: 'non_learning' }))}
                     <Button label="Cancel" variant="secondary" isDisabled={busy} onClick={cancel} />
                   </HStack>
                 } />
@@ -169,10 +169,10 @@ export function App() {
                   <ThreadCardContent thread={item.thread} count={item.members.length} />
                 </OrganiseCard>
               )} />)}
-            {other.length > 0 && (
-              <Collapsible defaultIsOpen={false} trigger={<Heading level={2}>Other browsing ({other.length})</Heading>}>
+            {nonLearning.length > 0 && (
+              <Collapsible defaultIsOpen={false} trigger={<Heading level={2}>Non-learning ({nonLearning.length})</Heading>}>
                 <VStack gap={4} paddingBlockStart={2}>
-                  {otherSections.map((section) => <DateSection key={section.key} section={section}
+                  {nonLearningSections.map((section) => <DateSection key={section.key} section={section}
                     renderCard={(expedition) => expeditionCard(expedition)} />)}
                 </VStack>
               </Collapsible>

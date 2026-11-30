@@ -85,10 +85,10 @@ test('a shared top concept makes a borderline embedding strong', async () => {
   expect((await db.threads.get(matched!.threadId!))?.conceptIds).toEqual(['concept']);
 });
 
-test('no match when the candidate is unrelated, older than 60 days, or an errand', async () => {
+test('no match when the candidate is unrelated, older than 60 days, or a Non-learning Expedition', async () => {
   await match(expedition('old', 'Replicated lists', 61));
   await match(expedition('unrelated', 'Other topic', 2));
-  await match(expedition('errand', 'Replicated list errands', 1, 'errand'));
+  await match(expedition('non_learning', 'Replicated list orders', 1, 'non_learning'));
   const result = await match(expedition('current', 'Replicated list deletes', 0));
   expect(result?.threadId).toBeNull();
   expect(result?.threadSuggestion).toBeUndefined();

@@ -52,15 +52,15 @@ export function App() {
         ? expedition.drivingQuestion : 'Review the trail and field notes from this expedition.'}
       actions={expedition && (
         <HStack gap={2} wrap="wrap">
-          <Button label={expedition.kind === 'learning' ? 'Mark as not learning' : 'Mark as learning'} size="sm"
+          <Button label={expedition.kind === 'learning' ? 'Mark as non-learning' : 'Mark as learning'} size="sm"
             isDisabled={classification.busy} onClick={() => void classification.run({ action: 'classify', expeditionIds: [expedition.id],
-              kind: expedition.kind === 'learning' ? 'errand' : 'learning' })} />
+              kind: expedition.kind === 'learning' ? 'non_learning' : 'learning' })} />
           <Button label="Rename expedition" size="sm" onClick={() => setAction({ kind: 'rename' })} />
           {canMove && <Button label="Merge expeditions" size="sm" onClick={() => setAction({ kind: 'merge' })} />}
         </HStack>
       )}>
       {expedition && <Text type="supporting">{formatExpeditionDate(expedition.startedAt)} · {
-        expedition.kind === 'unclassified' ? 'Unclassified' : expedition.kind === 'learning' ? 'Learning' : 'Not learning'
+        expedition.kind === 'unclassified' ? 'Unclassified' : expedition.kind === 'learning' ? 'Learning' : 'Non-learning'
       }</Text>}
       {classification.feedback}
       {!result && <Text>Loading expedition…</Text>}

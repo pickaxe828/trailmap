@@ -26,8 +26,8 @@ test('the Expeditions groups Expeditions and Threads into newest-first date sect
       expedition('yesterday', 'Clock skew', start - day),
       expedition('overnight', 'Distributed clocks', start - day, { endedAt: start }),
       expedition('today', 'Logical clocks', start + 1000),
-      expedition('errand', 'Buy a desk lamp', start - day, { kind: 'errand' }),
-      expedition('old-errand', 'Order a charger', october, { kind: 'errand' }),
+      expedition('non_learning', 'Buy a desk lamp', start - day, { kind: 'non_learning' }),
+      expedition('old-errand', 'Order a charger', october, { kind: 'non_learning' }),
     ],
     threads: [{ id: 'clocks', title: 'Clocks and causality', question: null, lastActiveAt: start - 4 * day,
       status: 'active', livingNote: null, centroid: null, conceptIds: [] }],
@@ -41,7 +41,7 @@ test('the Expeditions groups Expeditions and Threads into newest-first date sect
   const archive = expeditionsPage.getByRole('button', { name: 'October 2024 (1)' });
   await expect(archive).toHaveAttribute('aria-expanded', 'false');
   await expect(expeditionsPage.getByRole('link', { name: 'Replica convergence' })).toBeHidden();
-  const other = expeditionsPage.getByRole('button', { name: 'Other browsing (2)' });
+  const other = expeditionsPage.getByRole('button', { name: 'Non-learning (2)' });
   await expect(other).toHaveAttribute('aria-expanded', 'false');
   await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
 
@@ -54,30 +54,30 @@ test('the Expeditions groups Expeditions and Threads into newest-first date sect
   await archive.press('Enter');
   await expect(expeditionsPage.getByRole('link', { name: 'Replica convergence' })).toBeVisible();
   await other.click();
-  // The same dates in Other browsing are independent of the main Expeditions's disclosure state.
+  // The same dates in Non-learning are independent of the main list’s disclosure state.
   await expect(headings).toHaveText(['Today (2)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
     'October 2024 (1)', 'Yesterday (1)', 'October 2024 (1)']);
   await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeVisible();
   await expect(expeditionsPage.getByRole('link', { name: 'Order a charger' })).toBeHidden();
   await expeditionsPage.getByRole('button', { name: 'October 2024 (1)' }).last().click();
-  const olderErrand = expeditionsPage.getByRole('link', { name: 'Order a charger' });
-  await expect(olderErrand).toBeVisible();
+  const olderNonLearning = expeditionsPage.getByRole('link', { name: 'Order a charger' });
+  await expect(olderNonLearning).toBeVisible();
   await expeditionsPage.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await olderErrand.scrollIntoViewIfNeeded();
+  await olderNonLearning.scrollIntoViewIfNeeded();
   await shot('date-sections-other-browsing.png');
 });
 
-test('the Expeditions opens from the side panel and shows the newest Expeditions first, with Other browsing collapsed', async ({ context, openExtensionPage }, info) => {
+test('the Expeditions page opens from the side panel and shows the newest Expeditions first, with Non-learning collapsed', async ({ context, openExtensionPage }, info) => {
   const panel = await openExtensionPage('sidepanel.html');
   await seed(panel, { expeditions: [
-    expedition('errand', 'Buy a desk lamp', start + 3_600_000, { kind: 'errand' }),
+    expedition('non_learning', 'Buy a desk lamp', start + 3_600_000, { kind: 'non_learning' }),
     expedition('older', 'Vector clocks', start),
     expedition('newer', 'Tombstones in CRDTs', start + 1_800_000, { unseenNotes: 1 }),
   ] });
   const [expeditionsPage] = await Promise.all([context.waitForEvent('page'), panel.getByRole('link', { name: 'Open Expeditions' }).click({ timeout: 5000 })]);
   await expect(expeditionsPage.getByRole('heading', { name: 'Expeditions', exact: true })).toBeVisible();
   await expect(expeditionsPage.getByRole('heading', { level: 4 })).toHaveText(['Tombstones in CRDTs', 'Vector clocks']);
-  const other = expeditionsPage.getByRole('button', { name: /Other browsing/ });
+  const other = expeditionsPage.getByRole('button', { name: /Non-learning/ });
   await expect(other).toHaveAttribute('aria-expanded', 'false');
   await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
   await expeditionsPage.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'expeditions.png') : info.outputPath('expeditions.png') });
@@ -330,8 +330,8 @@ test('a merge can be undone from Recent changes after a reload, and a conflictin
   await expect(expeditionsPage.getByRole('button', { name: /^Recent changes/ })).toHaveCount(0);
 
   // A later change to the same expedition makes the earlier undo unsafe.
-  for (const label of ['Mark as not learning', 'Mark as learning']) {
-    if (label === 'Mark as learning') await expeditionsPage.getByRole('button', { name: /Other browsing/ }).click();
+  for (const label of ['Mark as non-learning', 'Mark as learning']) {
+    if (label === 'Mark as learning') await expeditionsPage.getByRole('button', { name: /Non-learning/ }).click();
     await expeditionsPage.getByRole('button', { name: 'Select', exact: true }).click();
     await expeditionsPage.getByRole('checkbox', { name: 'Select Gossip protocols' }).check();
     await expeditionsPage.getByRole('button', { name: label, exact: true }).click();
@@ -339,7 +339,7 @@ test('a merge can be undone from Recent changes after a reload, and a conflictin
   }
   await expeditionsPage.reload();
   await expeditionsPage.getByRole('button', { name: /^Recent changes/ }).click();
-  await expeditionsPage.getByRole('button', { name: /^Undo: Marked “Gossip protocols” as not learning/ }).click();
+  await expeditionsPage.getByRole('button', { name: /^Undo: Marked “Gossip protocols” as non-learning/ }).click();
   await expect(expeditionsPage.getByRole('alert')).toContainText('a later change touched the same data');
   await shot('undo-refused.png');
 });

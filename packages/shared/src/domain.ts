@@ -125,7 +125,7 @@ export const Query = z.object({
 });
 export type Query = z.infer<typeof Query>;
 
-export const ExpeditionKind = z.enum(['learning', 'errand']);
+export const ExpeditionKind = z.enum(['learning', 'non_learning']);
 export type ExpeditionKind = z.infer<typeof ExpeditionKind>;
 
 export const MergeSuggestion = z.object({ expeditionId: z.string(), reason: z.string() });

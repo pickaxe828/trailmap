@@ -17,7 +17,7 @@ async function seedConceptMap(setup: BrowserPage, count: number, withThread = fa
     makeConcept('crdt', 'CRDT', 2, earlier),
     makeConcept('tombstone', 'Tombstone', 2),
     makeConcept('provisional', 'One-off mention', 1),
-    makeConcept('errand', 'Desk lamp', 1, earlier),
+    makeConcept('non_learning', 'Desk lamp', 1, earlier),
     ...Array.from({ length: count - 2 }, (_, i) => makeConcept(`reference-${i}`, `Replication reference ${i}`, 1)),
   ] as const;
   const expeditions: Expedition[] = [
@@ -25,7 +25,7 @@ async function seedConceptMap(setup: BrowserPage, count: number, withThread = fa
       centroid: null, drivingQuestion: null, threadId: null, userEdited: false, fieldNotes: null },
     { id: 'deletes', title: 'Replicated deletes', kind: 'learning', startedAt: later, endedAt: later + 1000,
       centroid: null, drivingQuestion: null, threadId: null, userEdited: false, fieldNotes: null },
-    { id: 'shopping', title: 'Buy a lamp', kind: 'errand', startedAt: earlier, endedAt: earlier + 1000,
+    { id: 'shopping', title: 'Buy a lamp', kind: 'non_learning', startedAt: earlier, endedAt: earlier + 1000,
       centroid: null, drivingQuestion: null, threadId: null, userEdited: false, fieldNotes: null },
   ];
   const makeVisit = (id: string, title: string, expeditionId: string, startedAt: number): Visit => ({

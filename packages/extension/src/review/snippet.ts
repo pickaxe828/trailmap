@@ -48,7 +48,7 @@ const cap = (text: string, max = SNIPPET_CHARS) => text.length > max ? `${text.s
 /**
  * One piece of evidence still on screen for a Concept: the user's own notes first, then a highlight, then the sentence on a Page
  * that names it (or the Page's summary). Only evidence the user can still see counts: the Visit and Page exist, the Visit was not
- * a private page and its Expedition is not an errand. Uses `evidenceSnippetTables`.
+ * a private page and its Expedition is not a Non-learning Expedition. Uses `evidenceSnippetTables`.
  */
 export async function readEvidenceSnippet(db: TrailmapDb, conceptId: string): Promise<Snippet | undefined> {
   const concept = await db.concepts.get(conceptId);
@@ -64,7 +64,7 @@ export async function readEvidenceSnippet(db: TrailmapDb, conceptId: string): Pr
 
 async function fromNotes(db: TrailmapDb, row: ConceptEvidence, names: string[]): Promise<Snippet | undefined> {
   const expedition = row.expeditionId ? await db.expeditions.get(row.expeditionId) : undefined;
-  if (!expedition || expedition.kind === 'errand') return;
+  if (!expedition || expedition.kind === 'non_learning') return;
   const mine = row.visitId === row.expeditionId;
   const text = mine ? expedition.myNotes : (await db.notes.where('nodeId').equals(row.visitId).toArray()).map(({ text }) => text).join('\n');
   const snippet = text && extractSnippet(text, names);
@@ -75,7 +75,7 @@ async function fromPage(db: TrailmapDb, row: ConceptEvidence, names: string[]): 
   const visit: Visit | undefined = await db.visits.get(row.visitId);
   if (!visit || visit.privacyBlocked) return;
   const [page, expedition] = await Promise.all([db.pages.get(row.canonicalUrl), visit.expeditionId ? db.expeditions.get(visit.expeditionId) : undefined]);
-  if (!page || expedition?.kind === 'errand') return;
+  if (!page || expedition?.kind === 'non_learning') return;
   const source = (kind: 'highlight' | 'page'): SnippetSource => ({ kind, title: visit.title || page.canonicalUrl, url: visit.canonicalUrl,
     ...(visit.aiConversation ? { aiGenerated: true } : {}) });
   for (const { text } of await db.highlights.where('visitId').equals(visit.id).toArray()) {

@@ -22,7 +22,7 @@ function describe(kind: string, data: Logged): string {
     case 'add': return `Added ${names} to a thread`;
     case 'dismiss': return `Dismissed a suggestion for ${names}`;
     case 'classify': return data.toKind === 'learning' ? `Marked ${names} as learning`
-      : data.toKind === 'errand' ? `Marked ${names} as not learning` : `Changed whether ${names} is learning`;
+      : data.toKind === 'non_learning' ? `Marked ${names} as non-learning` : `Changed whether ${names} is learning`;
     default: return 'Organised expeditions';
   }
 }

@@ -94,14 +94,14 @@ test('field notes are stored as Markdown, flagged unseen, and announced to the n
   expect((await db.expeditions.get('expedition:v1'))!.fieldNotes).toContain('## Question');
 });
 
-test('an errand gets a title but no field notes and no notes-written event', async () => {
+test('a Non-learning Expedition gets a title but no field notes and no notes-written event', async () => {
   await seed();
   const hooks = new NotesWrittenHooks();
   let fired = 0;
   hooks.register(async () => { fired++; });
   const calls: Call[] = [];
-  await drain(queue({ expedition_wrap_up: { ...wrapUp, title: 'Buy a desk lamp', kind: 'errand' } }, calls, hooks));
-  expect(await db.expeditions.get('expedition:v1')).toMatchObject({ title: 'Buy a desk lamp', kind: 'errand', fieldNotes: null });
+  await drain(queue({ expedition_wrap_up: { ...wrapUp, title: 'Buy a desk lamp', kind: 'non_learning' } }, calls, hooks));
+  expect(await db.expeditions.get('expedition:v1')).toMatchObject({ title: 'Buy a desk lamp', kind: 'non_learning', fieldNotes: null });
   expect(calls.map(({ task }) => task)).toEqual(['expedition_wrap_up']);
   expect((await db.jobs.toArray()).map(({ kind }) => kind)).toEqual(['expedition_wrap_up']);
   expect(fired).toBe(0);
@@ -111,11 +111,11 @@ test('Wrap up classifies and titles a read Visit without Page text, and handles 
   await seed();
   await db.pages.clear();
   const calls: Call[] = [];
-  const result = { ...wrapUp, title: 'Look up a delivery', kind: 'errand' };
+  const result = { ...wrapUp, title: 'Look up a delivery', kind: 'non_learning' };
   await drain(queue({ expedition_wrap_up: result }, calls));
   expect(calls).toHaveLength(1);
   expect(calls[0]?.input).toContain('Title v1');
-  expect(await db.expeditions.get('expedition:v1')).toMatchObject({ title: 'Look up a delivery', kind: 'errand', wrappedUpAt: now });
+  expect(await db.expeditions.get('expedition:v1')).toMatchObject({ title: 'Look up a delivery', kind: 'non_learning', wrappedUpAt: now });
 
   await seed();
   await db.pages.clear();
@@ -140,7 +140,7 @@ test('merge suggestions keep only real same-day Expeditions and are stored for t
 });
 
 test('wrap-up respects manual classification and never offers a dismissed pair again', async () => {
-  await seed({ kind: 'errand', kindOverride: true });
+  await seed({ kind: 'non_learning', kindOverride: true });
   const other = 'expedition:other';
   await db.expeditions.put(expedition({ id: other, rootVisitId: 'o', title: 'CRDT basics', startedAt: 500, endedAt: 800,
     dismissedSuggestions: [{ kind: 'expedition', id: 'expedition:v1' }] }));
@@ -149,7 +149,7 @@ test('wrap-up respects manual classification and never offers a dismissed pair a
   await drain(queue({ expedition_wrap_up: { ...wrapUp, merge_with: [{ id: 'e1', reason: 'Same topic' }] } }, calls));
   expect(JSON.parse(calls[0]!.input).sameDay).toEqual([]);
   expect(calls.map(({ task }) => task)).toEqual(['expedition_wrap_up']);
-  expect(await db.expeditions.get('expedition:v1')).toMatchObject({ kind: 'errand', mergeSuggestions: [] });
+  expect(await db.expeditions.get('expedition:v1')).toMatchObject({ kind: 'non_learning', mergeSuggestions: [] });
 });
 
 test('a wrap-up audit includes the selected stop and all sources behind same-day context', async () => {

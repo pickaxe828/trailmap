@@ -13,14 +13,14 @@ async function expeditionsByVisit(db: TrailmapDb, visits: Visit[]): Promise<Map<
 }
 
 function isConceptMapVisit(visit: Visit, expeditions: ReadonlyMap<string, Expedition>) {
-  return !visit.privacyBlocked && (!visit.expeditionId || expeditions.get(visit.expeditionId)?.kind !== 'errand');
+  return !visit.privacyBlocked && (!visit.expeditionId || expeditions.get(visit.expeditionId)?.kind !== 'non_learning');
 }
 
 export const conceptMapTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.dismissedConcepts, db.edges, db.expeditions, db.threads, ...strengthTables(db)];
 
 /**
  * `concepts` are what the user learned or studied; `seen` only glimpsed, shown when asked; `dismissed` is hidden by
- * "I didn't learn this". Errands cannot make a Concept visible, increase its exposure, or support a concept map Edge.
+ * "I didn't learn this". Non-learning Expeditions cannot make a Concept visible, increase its exposure, or support a concept map Edge.
  */
 export function readConceptMap(db: TrailmapDb) {
   return db.transaction('r', conceptMapTables(db), async () => {
@@ -32,15 +32,15 @@ export function readConceptMap(db: TrailmapDb) {
     for (const edge of semantic) for (const id of edge.evidence) ids.add(id);
     const visits = (await db.visits.bulkGet([...ids])).filter((visit) => visit !== undefined);
     const expeditions = await expeditionsByVisit(db, visits);
-    // Notes are anchored to the Expedition (My notes) or to a stop. Either way an errand's notes stay out of the concept map.
+    // Notes are anchored to the Expedition (My notes) or to a stop. Either way notes from a Non-learning Expedition stay out of the concept map.
     const learnedIds = [...new Set(rows.flatMap((row) => row.role === 'learned' && row.expeditionId ? [row.expeditionId] : []))];
     for (const expedition of await db.expeditions.bulkGet(learnedIds)) if (expedition) expeditions.set(expedition.id, expedition);
     const allowed = new Map(visits.filter((visit) => isConceptMapVisit(visit, expeditions)).map((visit) => [visit.id, visit]));
     const learnedAnchor = (row: ConceptEvidence) => row.visitId === row.expeditionId
-      ? !!row.expeditionId && !!expeditions.get(row.expeditionId) && expeditions.get(row.expeditionId)!.kind !== 'errand'
+      ? !!row.expeditionId && !!expeditions.get(row.expeditionId) && expeditions.get(row.expeditionId)!.kind !== 'non_learning'
       : allowed.has(row.visitId);
     const isAllowedRow = (row: ConceptEvidence) => row.role === 'learned' ? learnedAnchor(row) : allowed.has(row.visitId);
-    const allowedIds = new Set([...allowed.keys(), ...learnedIds.filter((id) => expeditions.get(id)?.kind !== 'errand').map(notesEdgeSupport)]);
+    const allowedIds = new Set([...allowed.keys(), ...learnedIds.filter((id) => expeditions.get(id)?.kind !== 'non_learning').map(notesEdgeSupport)]);
     const expeditionOf = (row: ConceptEvidence) => row.role === 'learned' ? row.expeditionId : allowed.get(row.visitId)?.expeditionId;
     const byConcept = new Map<string, ConceptEvidence[]>();
     const restricted = new Set<string>();
@@ -95,7 +95,7 @@ export function readConceptMapEvidence(db: TrailmapDb, conceptId: string) {
     // My notes and stop notes that taught this concept; their Expeditions are listed even with no evidence Page.
     const learnedRows = await db.conceptEvidence.where('conceptId').equals(conceptId).filter((row) => row.role === 'learned').toArray();
     const written = (await db.expeditions.bulkGet([...new Set(learnedRows.flatMap(({ expeditionId }) => expeditionId ? [expeditionId] : []))]))
-      .filter((expedition) => !!expedition && expedition.kind !== 'errand');
+      .filter((expedition) => !!expedition && expedition.kind !== 'non_learning');
     for (const expedition of written) used.set(expedition!.id, expedition!);
     const pages = evidence.flatMap(({ page, visits }) => {
       const eligible = visits.filter(({ visit }) => isConceptMapVisit(visit, expeditions));

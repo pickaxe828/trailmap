@@ -17,14 +17,14 @@ const expedition = (id: string, extra: Partial<Expedition> = {}): Expedition => 
   fieldNotes: null, userEdited: false, drivingQuestion: null, ...extra,
 });
 
-test('marking a session not learning clears notes, detaches it, and can be undone', async () => {
+test('marking a Expedition as non-learning clears notes, detaches it, and can be undone', async () => {
   const threadId = 'thread';
   await db.threads.put({ id: threadId, title: 'Systems', status: 'active', question: null, lastActiveAt: 1,
     livingNote: null, centroid: null, conceptIds: [] });
   await db.expeditions.bulkPut([expedition('a', { threadId, fieldNotes: 'Useful notes', unseenNotes: 1 }), expedition('b', { threadId })]);
-  const id = await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  const id = await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   expect(id).toBeTruthy();
-  expect(await db.expeditions.get('a')).toMatchObject({ kind: 'errand', threadId: null, fieldNotes: null });
+  expect(await db.expeditions.get('a')).toMatchObject({ kind: 'non_learning', threadId: null, fieldNotes: null });
   expect((await db.expeditions.get('a'))?.unseenNotes).toBeUndefined();
   expect(await db.threads.get(threadId)).toBeUndefined();
   await correct({ action: 'undo', correctionId: id! });
@@ -44,7 +44,7 @@ test('Forget removes any undo payload whose field notes used the forgotten sourc
   await db.visits.put({ id: 'source', title: 'Source', url, canonicalUrl: url, tabId: 1, parentVisitId: null,
     transition: 'typed', startedAt: 0, activeMs: 65_000, scrollDepth: 1, engagement: 'read', expeditionId: null });
   await db.expeditions.put(expedition('a', { fieldNotes: 'Private copied text', notesSource: { visitIds: ['source'], canonicalUrls: [url] } }));
-  const id = await correct({ action: 'classify', kind: 'errand', expeditionIds: ['a'] });
+  const id = await correct({ action: 'classify', kind: 'non_learning', expeditionIds: ['a'] });
   expect(id).toBeTruthy();
   await createCorrections({ db, now: () => at + 1, newId: () => crypto.randomUUID() }).forgetSite('forgettable.test');
   expect(await correct({ action: 'undo', correctionId: id! })).toBeNull();

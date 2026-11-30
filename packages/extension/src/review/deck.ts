@@ -39,7 +39,7 @@ const reviewTables = (db: TrailmapDb) => [db.reviewCards, db.reviewLogs, ...elig
 
 /**
  * What can be reviewed: every Concept the user learned (PLAN §4.5) plus the ones they starred. `readConceptMap` already leaves out
- * "I didn't learn this" Concepts and errand-only evidence, so a dismissed Concept never gets a card, starred or not.
+ * "I didn't learn this" Concepts and evidence from Non-learning Expeditions, so a dismissed Concept never gets a card, starred or not.
  * Uses `eligibleConceptTables`.
  */
 export async function readEligibleConcepts(db: TrailmapDb): Promise<{ concept: Concept; starred: boolean }[]> {

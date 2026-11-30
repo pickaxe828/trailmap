@@ -34,7 +34,7 @@ type Undo = {
   action: string;
   sourceUrls: string[];
   autoMatchable: string[];
-  /** The Learning / Not learning choice, so Recent changes can describe it. */
+  /** The Learning / Non-learning choice, so Recent changes can describe it. */
   toKind?: Expedition['kind'];
 };
 
@@ -192,7 +192,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
       await clearSessionJobs(selected);
       for (const session of sessions.filter(({ id }) => selected.includes(id))) {
         const changes = { kind: action.kind, kindOverride: true,
-          ...(action.kind === 'errand' ? { ...noNotes, ...noThread } : {}) };
+          ...(action.kind === 'non_learning' ? { ...noNotes, ...noThread } : {}) };
         await db.expeditions.update(session.id, changes);
         await queueMissing({ ...session, ...changes }, id, at);
       }

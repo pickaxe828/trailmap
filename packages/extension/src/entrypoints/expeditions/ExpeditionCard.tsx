@@ -19,7 +19,7 @@ export function ExpeditionCardContent({ expedition, noted }: { expedition: Exped
       <Heading level={4} maxLines={2} className={noted ? undefined : 'text-secondary'}>{title}</Heading>
       {drivingQuestion && drivingQuestion !== title && <Text type="supporting" maxLines={2}>{drivingQuestion}</Text>}
       {noted ? <Text type="label" color="accent">My notes</Text> : <Text type="supporting">No notes yet</Text>}
-      {endedAt !== null && kind !== 'unclassified' && <Text type="label" color={noted ? undefined : 'secondary'}>{kind === 'learning' ? 'Learning' : 'Not learning'}</Text>}
+      {endedAt !== null && kind !== 'unclassified' && <Text type="label" color={noted ? undefined : 'secondary'}>{kind === 'learning' ? 'Learning' : 'Non-learning'}</Text>}
     </VStack>
   );
 }

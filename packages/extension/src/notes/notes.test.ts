@@ -100,7 +100,7 @@ test('writing My notes queues one debounced pass; the concepts it finds are lear
   expect(await readConceptMapEvidence(db, tombstone.id)).toMatchObject({ learned: true, expeditions: [{ id: 'e1' }] });
 });
 
-test('a concept only seen on pages is not learned, and notes on an errand never reach the concept map', async () => {
+test('a concept only seen on pages is not learned, and notes on a Non-learning Expedition never reach the concept map', async () => {
   await seed();
   await db.concepts.put({ id: 'seen', name: 'Seen twice', aliases: [], kind: 'concept', gloss: '', embedding: null, exposure: 2, firstSeen: 1 });
   await db.conceptEvidence.bulkPut(['v1', 'v2'].map((visitId, i) => ({ id: `s${i}`, conceptId: 'seen', name: 'Seen twice', kind: 'concept' as const,
@@ -111,7 +111,7 @@ test('a concept only seen on pages is not learned, and notes on an errand never 
   const conceptMap = await readConceptMap(db);
   expect(conceptMap.concepts.map(({ name, strength }) => [name, strength])).toEqual([['Tombstone', 'learned']]);
   expect(conceptMap.seen.map(({ name }) => name)).toEqual(['Seen twice']);
-  await db.expeditions.update('e1', { kind: 'errand' });
+  await db.expeditions.update('e1', { kind: 'non_learning' });
   expect((await readConceptMap(db)).concepts).toEqual([]);
 });
 

@@ -103,9 +103,9 @@ test('after a dismissal, new notes that teach the concept bring it back', async 
   expect(names((await readConceptMap(db)).concepts)).toEqual(['taa']);
 });
 
-test('errand Expeditions never put a concept on the concept map', async () => {
+test('Non-learning Expeditions never put a concept on the concept map', async () => {
   await seed([evidence('1', 'taa', 'a')], [visit('a')]);
-  await db.expeditions.put({ ...expedition, kind: 'errand' });
+  await db.expeditions.put({ ...expedition, kind: 'non_learning' });
   expect((await readConceptMap(db)).concepts).toEqual([]);
 });
 

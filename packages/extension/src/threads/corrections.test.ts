@@ -9,9 +9,9 @@ test('sessions can be attached, split, merged and detached; thread corrections a
   let counter = 0;
   const correct = createThreadCorrections({ db, now, newId: () => `${++counter}`.padStart(3, '0') });
   try {
-    for (const [i, id] of ['a', 'b', 'c', 'd', 'errand'].entries()) {
+    for (const [i, id] of ['a', 'b', 'c', 'd', 'non_learning'].entries()) {
       await db.expeditions.add({ id, title: id, startedAt: i, endedAt: i + 1, drivingQuestion: null,
-        userEdited: false, fieldNotes: 'Evidence', threadId: null, kind: id === 'errand' ? 'errand' : 'learning' });
+        userEdited: false, fieldNotes: 'Evidence', threadId: null, kind: id === 'non_learning' ? 'non_learning' : 'learning' });
     }
     const result = await correct({ action: 'attach', expeditionId: 'b', target: { kind: 'expedition', id: 'a' } });
     expect(result?.threadId).toBeTruthy();
@@ -19,7 +19,7 @@ test('sessions can be attached, split, merged and detached; thread corrections a
     for (const expeditionId of ['c', 'd']) {
       expect(await correct({ action: 'attach', expeditionId, target: { kind: 'thread', id: threadId } })).toBeTruthy();
     }
-    expect(await correct({ action: 'attach', expeditionId: 'errand', target: { kind: 'thread', id: threadId } })).toBeNull();
+    expect(await correct({ action: 'attach', expeditionId: 'non_learning', target: { kind: 'thread', id: threadId } })).toBeNull();
     const split = await correct({ action: 'split', threadId, expeditionIds: ['c', 'd'] });
     expect((await readThreadMembers(db, split!.threadId!)).map(({ id }) => id)).toEqual(['c', 'd']);
     await correct({ action: 'rename', threadId, title: 'Replicated data' });

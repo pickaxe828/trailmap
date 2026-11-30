@@ -133,7 +133,7 @@ export function App() {
       {!result && <Text role="status">Loading your concepts…</Text>}
       {result?.error && <Text role="alert">Could not load the concept map. Try reloading the page.</Text>}
       {result?.data && (result.data.concepts.length || result.data.seen.length || result.data.dismissed.length ? <ConceptMapView {...result.data} /> : (
-        <Card padding={5}><Text>Your concept map will grow as you read pages that explain concepts and write about them in your notes. Opening a page is not learning, so passing mentions stay off the map.</Text></Card>
+        <Card padding={5}><Text>Your concept map will grow as you read pages that explain concepts and write about them in your notes. Passing mentions stay off the map by default.</Text></Card>
       ))}
     </TrailmapShell>
   );

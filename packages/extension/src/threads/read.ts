@@ -24,7 +24,7 @@ export function readExpeditionsResearch(db: TrailmapDb, at = Date.now()) {
     }
     const visible = threads.filter(({ id }) => (members.get(id)?.length ?? 0) >= 2);
     const joined = new Set(visible.map(({ id }) => id));
-    const standalone = expeditions.filter(({ threadId, kind }) => kind !== 'errand' && (!threadId || !joined.has(threadId)));
+    const standalone = expeditions.filter(({ threadId, kind }) => kind !== 'non_learning' && (!threadId || !joined.has(threadId)));
     const expeditionById = new Map(expeditions.map((expedition) => [expedition.id, expedition]));
     const targets: ThreadTarget[] = [
       ...visible.map(({ id, title }) => ({ kind: 'thread' as const, id, title })),
@@ -44,9 +44,9 @@ export function readExpeditionsResearch(db: TrailmapDb, at = Date.now()) {
         return { kind: 'expedition' as const, expedition, suggestion };
       }),
     ];
-    const other = expeditions.filter(({ kind }) => kind === 'errand').sort((a, b) => sessionEnd(b) - sessionEnd(a));
+    const nonLearning = expeditions.filter(({ kind }) => kind === 'non_learning').sort((a, b) => sessionEnd(b) - sessionEnd(a));
     return { items: items.sort((a, b) => expeditionsCardTime(b) - expeditionsCardTime(a)), noted: await readNotedExpeditions(db, expeditions),
-      targets: visible, merges: mergeSuggestionsByExpedition(expeditions), other };
+      targets: visible, merges: mergeSuggestionsByExpedition(expeditions), nonLearning };
   });
 }
 
