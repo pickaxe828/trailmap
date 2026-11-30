@@ -8,7 +8,7 @@ You browse to learn. You follow a link, start a search, open five tabs and read 
 
 1. **Groups your browsing into *expeditions*.** An expedition is a run of browsing driven by one question, like "how do CRDTs handle deletes?"
 2. **Draws each expedition as a trail.** The trail shows where you started, which search or link led where, what you read closely, and which branches you never opened.
-3. **Builds an *Atlas* of concepts across all expeditions.** It also writes **field notes** for each expedition, so you don't have to.
+3. **Maps the concepts you learned across Expeditions.** It also writes **field notes** for each expedition, so you don't have to.
 
 You never have to take notes. The extension writes the notes, and you only correct them when you want to.
 
@@ -20,13 +20,14 @@ You never have to take notes. The extension writes the notes, and you only corre
 |---|---|---|
 | Quiet capture | Records how you move between pages, how long you actually read, what you searched for and what you highlighted. Skips private sites by default. | M0 |
 | Companion + sign-in | Continue with ChatGPT, an Anthropic key, or Ollama. Credentials stay in the Keychain. | M0.5 |
-| Expeditions | Browsing grouped automatically into trips around one question, each titled like "How do CRDTs handle deletes?". Errands are kept out of the way. | M1 |
+| Expeditions | Browsing grouped automatically into trips around one question, each titled like "How do CRDTs handle deletes?". Non-learning Expeditions are kept out of the way. | M1 |
 | Live trail (side panel) | The current expedition growing as a small tree, with one-click star, note, split and ignore-site. | M1 |
 | Corrections | Rename, merge, split, move a page, forget a page. | M1 |
 | Page summaries | Each page you read gets a one-line summary, key takeaways and the concepts it covers. | M2 |
 | Field notes | Written automatically when an expedition ends: the question, what you found, key ideas with sources, how the trail went, and loose ends. You can edit them. | M2 |
 | Expedition page | The trail graph and the field notes side by side | M2 |
-| Journal | All your expeditions, newest first | M2 |
+| Visits page | One day’s Visits drawn as a tree | M2 |
+| Expeditions page | Expeditions and Threads by date, plus Ask and the weekly digest | M2–M4 |
 | Obsidian sync | Each expedition becomes a note in your vault | M2 |
 | Privacy controls | Pause, per-site toggle, forget, a "sent to model" log, handling of the weekly limit | M1–M2 |
 
@@ -35,7 +36,7 @@ You never have to take notes. The extension writes the notes, and you only corre
 | Feature | What you get | Milestone |
 |---|---|---|
 | Threads | Research you come back to over days or weeks is gathered into one thread. You get every session on a timeline, a living note that grows with each session, and a "picking up where you left off" card when you return (§4.7). | M3 |
-| Atlas | A concept map across all expeditions. Concept cards answer "where did I learn this?". Includes a time-lapse of the map growing. | M3 |
+| Concepts page | A concept map across all expeditions. Concept cards answer "where did I learn this?". Includes a time-lapse of the map growing. | M3 |
 | Search | Across pages, concepts and notes. Also from the address bar: type `tm` and a space. | M3 |
 | History import | Rough trails built from the last 30–90 days of browsing history | M4 |
 | Extras | Weekly digest, Ask (answers from your own pages), extractors for YouTube, PDFs and forums, Firefox, concept review | M4 |
@@ -65,18 +66,18 @@ The rule: **nothing requires your action.** Every button is a correction or an e
 
 **3. When an expedition ends (automatic)**
 - The expedition closes automatically when you stop working on it. You can also click **Wrap up** to close it now.
-- Field notes are written in the background and appear in the Journal and in Obsidian.
+- Field notes are written in the background and appear on the Expeditions page and in Obsidian.
 - The toolbar icon shows a small count of new notes. There are no pop-ups.
 
 **4. Reviewing (whenever you want)**
-- Open the Journal from the side panel. A one-off sitting shows as an expedition card. Research you've returned to over several days shows as one thread card.
+- Open Expeditions from the side panel. A one-off sitting shows as an expedition card. Research you've returned to over several days shows as one thread card.
 - A thread page lays out every session on a timeline, next to a living note of everything you've learned on the topic so far.
 - The expedition page shows the trail on the left and the field notes on the right. Click a node to see its summary or reopen the page.
 - If the grouping is wrong, fix it there: rename, merge, or drag a page out. Edit the notes if you like.
 
 **5. Finding things again (M3)**
-- Type `tm crdt` in the address bar, or use search in the Journal. Results cover pages, concepts and notes.
-- In the Atlas, click a concept to see the pages that taught it and the expeditions it came up in.
+- Type `tm crdt` in the address bar, or use Search on the Expeditions page. Results cover pages, concepts and notes.
+- On the Concepts page, click a concept to see the pages that taught it and the expeditions it came up in.
 
 **6. When something needs attention**
 - **ChatGPT weekly limit reached:** a banner says "AI notes paused until your limit resets. Browsing is still recorded." Notes catch up afterwards.
@@ -122,7 +123,7 @@ The rule: **nothing requires your action.** Every button is a correction or an e
 | `Visit` | url, canonicalUrl, title, tabId, parentVisitId, transition (link / typed / search / new-tab / back), startedAt, activeMs, scrollDepth, engagement (`bounced` / `skimmed` / `read`), expeditionId |
 | `Page` | canonicalUrl, extracted text (capped), textHash, summary, takeaways[], embedding, pageKind, enrichedAt |
 | `Query` | engine, q, at, expeditionId (search queries become *question* nodes) |
-| `Expedition` | title, drivingQuestion, kind (`learning` / `errand` / `unclassified`), startedAt, endedAt, fieldNotes (generated Markdown), myNotes (the user's own Markdown), userEdited (the user renamed it), threadId |
+| `Expedition` | title, drivingQuestion, kind (`learning` / `non_learning` / `unclassified`), startedAt, endedAt, fieldNotes (generated Markdown), myNotes (the user's own Markdown), userEdited (the user renamed it), threadId |
 | `Thread` | title, question, status (`active` / `dormant` / `done`), lastActiveAt, livingNote (Markdown), centroid embedding, conceptIds |
 | `Concept` | name, aliases[], kind (concept / person / tool / work / event / place), gloss, embedding, exposure score, firstSeen |
 | `Edge` | from, to, type, weight, evidence: visitIds[] |
@@ -156,7 +157,7 @@ capture ──▶ filter ──▶ segment ──▶ enrich (LLM) ──▶ reso
 - **Backfill on day one:** `chrome.history.search` plus `getVisits` returns `transition` and `referringVisitId`, which is often filled in. That is enough to rebuild rough trails from past history, using URLs and titles only. Page text can be enriched later if you want it.
 
 ### 4.2 Filter (keeping the mess out)
-- **Engagement levels:** `bounced` is under 10 s active and no scroll. `skimmed` is 10–60 s. `read` needs at least 45 s active **and** at least 30% scrolled, or any selection or copy; time alone or a quick scroll alone is a skim. Saving a non-empty page note marks any Visit `read`, including a video, PDF or forum thread; deleting the note does not lower engagement. The thresholds are constants in `capture/engagement.ts`. Bounced visits stay as faint nodes in the trail and are never sent to the LLM.
+- **Engagement levels:** `bounced` is under 10 s active and no scroll. `skimmed` is 10–60 s. `read` needs at least 45 s active **and** at least 30% scrolled, or any selection or copy; time alone or a quick scroll alone is a skim. Saving non-empty My notes on a Visit marks any Visit `read`, including a video, PDF or forum thread; deleting the note does not lower engagement. The thresholds are constants in `capture/engagement.ts`. Bounced visits stay as faint nodes in the trail and are never sent to the LLM.
 - **Default deny-list:** mail, banking, calendars, chat, social feeds, checkout pages, localhost and intranet hosts, and any page with a password field.
 - **Per-site toggle** in the side panel, plus a global pause hotkey. Skipping a site purges its Trailmap records and blocks future capture; pausing does not erase previous history.
 - **URL canonicalization:** use `rel=canonical`, drop `utm_*` parameters and session tokens.
@@ -166,10 +167,10 @@ Rules, in order:
 1. **Lineage wins.** A visit reached by link, or opened from another tab, joins its parent's expedition.
 2. **New roots** are typed URLs, new searches and bookmarks. Embed the root's title or query and compare it with the centroids of expeditions open in the last 2 h. Join the best match if cosine is above about 0.6; otherwise start a new expedition. Several expeditions can run in parallel tabs at once.
 3. **Close rules.** An expedition closes when it has had neither a new Visit nor active reading time for 20 minutes. Starting a new expedition also closes other open expeditions that have been inactive for at least 10 minutes. Both thresholds are adjustable in recording Settings and take effect without reloading. Browser startup and service-worker wake close expeditions left open from a previous browser session; waking the worker does not close still-active expeditions from the current session. Thirty minutes of computer idle or a screen lock closes every open expedition. **Wrap up** closes just the selected expedition now. Record `endedAt` at the last known activity, not at the time of the check. One close alarm tracks the earliest pending deadline.
-4. **On close,** queue one durable wrap-up job in the same transaction as the close. One LLM pass gives the expedition a title, states its driving question, classifies it as **Learning** or **Not learning** (stored as `errand`), and suggests merges with same-day expeditions on the same topic. If there is nothing eligible to send, use a local title and leave it unclassified; the Journal offers **Mark as learning?**. Wrap-up skips dismissed pairs and respects manual classifications.
-5. **Manual fixes** are first-class: merge, split here, drag a page to another expedition, or change the learning classification. Marking a closed expedition as learning queues missing field notes and thread matching; marking it as not learning clears field notes and detaches it from its thread. Log every correction; Journal organising actions can be undone as a unit.
+4. **On close,** queue one durable wrap-up job in the same transaction as the close. One LLM pass gives the expedition a title, states its driving question, classifies it as **Learning** or **Non-learning** (stored as `non_learning`), and suggests merges with same-day expeditions on the same topic. If there is nothing eligible to send, use a local title and leave it unclassified; the Expeditions page offers **Mark as learning?**. Wrap-up skips dismissed pairs and respects manual classifications.
+5. **Manual fixes** are first-class: merge, split here, drag a page to another expedition, or change the learning classification. Marking a closed expedition as learning queues missing field notes and thread matching; marking it as non-learning clears field notes and detaches it from its thread. Log every correction; Actions that organise Expeditions can be undone as a unit.
 
-**Not learning** expeditions (shopping, admin) go into **Other browsing**, collapsed by default in the Journal, and stay out of the Atlas.
+**Non-learning** expeditions (shopping, admin) go into **Non-learning**, collapsed by default on the Expeditions page, and stay off the concept map.
 
 ### 4.4 Enrich each page (one LLM call per read or skimmed page, structured JSON output)
 Input: title, URL, Readability text capped at about 3k tokens, any highlights (marked as important), the expedition's driving question, and the parent page's title. The last two tell the model *why* you came to this page.
@@ -192,19 +193,19 @@ A recorded AI Mode conversation uses the same enrichment and concept pipeline. I
 ### 4.5 Resolve concepts (avoiding "concept soup")
 - Embed `name + gloss` locally.
 - An exact name or alias match merges. Cosine above 0.9 auto-merges. Between 0.8 and 0.9, queue the pair for a batched LLM verdict: `same` / `broader` / `narrower` / `related` / `different`. Below 0.8, create a new concept.
-- **Under-extract, the same lesson Anamnesis learned.** Opening a page is not learning, so each evidence row gets a **strength** from salience × engagement × what the user did. Keep a stoplist of over-general concepts ("Computer science", "Software").
+- **Under-extract, the same lesson Anamnesis learned.** Opening a page is not evidence of learning, so each evidence row gets a **strength** from salience × engagement × what the user did. Keep a stoplist of over-general concepts ("Computer science", "Software").
   - **Learned:** written in My notes (§4.5a); named in a highlight or copied text on the page; or the user starred the page and the concept is `central` there.
   - **Studied:** `central` or `supporting` on a page the user `read`.
   - **Seen:** everything else, including `passing` mentions on any page and anything on skimmed or bounced pages.
-  - A concept is on the Atlas when it has any Learned evidence, or Studied evidence on at least one page. `exposure` (node size) counts Studied and Learned pages only (one unit per Expedition's notes). Strength follows the Visit's current engagement.
-  - **"I didn't learn this"** hides a concept from the Atlas, search and the vault. Evidence is kept. After it, studied pages and the Learned evidence that existed then stay Seen; Learned evidence from other pages or notes brings the concept back. It is undone from the concept card or from Settings → Privacy.
+  - A concept is on the concept map when it has any Learned evidence, or Studied evidence on at least one page. `exposure` (node size) counts Studied and Learned pages only (one unit per Expedition's notes). Strength follows the Visit's current engagement.
+  - **"I didn't learn this"** hides a concept from the concept map, search and the vault. Evidence is kept. After it, studied pages and the Learned evidence that existed then stay Seen; Learned evidence from other pages or notes brings the concept back. It is undone from the concept card or from Settings → Privacy.
 - Every concept edge carries evidence visit IDs, so you can always click through to "where did I learn this?"
 
 ### 4.5a Concepts from my notes
 What the user learned is not all that a page covered, so their own notes feed the semantic graph.
 - **Input:** `notes_enrichment` sends only the user's text: **My notes** (`n0`) and the notes attached to stops (`n1…`), each with a ref. No Page text, title or URL goes with it. Stops on skipped or private sites are left out.
 - **Output:** concepts (name, kind, gloss, the note they came from) and relations between them. Each concept is stored as `ConceptEvidence` with the new role **`learned`**, anchored at the Expedition (My notes) or at the stop the note belongs to, so Forget and the provenance rules apply. The resolver in §4.5 joins them to existing concepts (exact name or alias, then cosine above 0.9). Uncertain pairs do not get a merge verdict.
-- **Visibility:** a concept with `learned` evidence is visible at once. It needs no page. Errand Expeditions never reach the Atlas.
+- **Visibility:** a concept with `learned` evidence is visible at once. It needs no page. Non-learning Expeditions never contribute to the concept map.
 - **Reruns:** saving My notes or a stop note queues one pass, debounced to one minute. A newer save replaces the waiting one. A pass replaces everything the Expedition's notes taught before, and clearing the notes removes it straight away.
 - **Setting:** *Use my notes to build concepts and threads* (Settings → Privacy) is on by default. When it is off, My notes are not sent to a model for any task: the job is dropped without a request, and thread matching and the living note leave them out. Every call that does go out is in the Sent-to-model log (task "My notes").
 - **Forget:** forgetting a stop removes what its note taught, and the remaining notes are asked about again. Forgetting an Expedition removes all of it, with the audit rows.
@@ -225,8 +226,8 @@ An expedition is one sitting. When you come back to a topic days later, that sit
 
 - **Matching, when an expedition closes.** Compare it with threads active in the last 60 days. Use an embedding of its title, question, **My notes** (when the setting allows) and top concepts, in that order, so the user's own words weigh more than anything generated, plus how many concepts it shares with each thread.
   - **Strong match:** attach it automatically.
-  - **Possible match:** show a compact **Part of *CRDTs*?** chip on the expedition's Journal card, with **Add** and **Dismiss**. Matching skips dismissed expedition–target pairs, even for strong matches.
-  - **No match:** the expedition stays on its own. It becomes a thread only when a second session joins, so one-off lookups don't clutter the Journal.
+  - **Possible match:** show a compact **Part of *CRDTs*?** chip on the Expedition’s card, with **Add** and **Dismiss**. Matching skips dismissed expedition–target pairs, even for strong matches.
+  - **No match:** the expedition stays on its own. It becomes a thread only when a second session joins, so one-off lookups don't clutter the Expeditions page.
 - **Calibration (ticket 28, issue #63).**
   - **What is embedded**, most trusted first: title, driving question, My notes (when the setting allows; first 600 characters), top concepts, then the "What you found" paragraph of the field notes (first 400 characters). Built by `threads/description.ts`. It is embedded on the device and never sent to a model.
   - **When it runs:** `thread_match` waits (retry every 30 s, for at most 15 minutes after the field notes were written) while a `page_enrichment` or `concept_resolution` job for the Expedition's pages is pending, so concepts exist. A stored signature carries a hash of its description and is embedded again when the description changed.
@@ -249,7 +250,7 @@ An expedition is one sitting. When you come back to a topic days later, that sit
   - It syncs to Obsidian as the thread's main note and links to each session's note.
 - **On the graph:**
   - The **thread page** lays its sessions out on a timeline, each with its own trail. Lines connect sessions where you revisited a page or a concept came up again.
-  - In the **Atlas**, each concept is already a single node that gathers evidence from every session, whenever it happened. Filtering by thread highlights that thread's part of the map.
+  - On the **Concepts page**, each concept is already a single node that gathers evidence from every session, whenever it happened. Filtering by thread highlights that thread's part of the map.
 - **Corrections:** use selection mode or drag a closed learning expedition onto another card to propose starting a thread or adding to an existing one. On the thread page, detach a session, merge or split threads, rename a thread, or mark it done. Only closed learning expeditions can join threads.
 
 ## 5. Views
@@ -260,27 +261,28 @@ An expedition is one sitting. When you come back to a topic days later, that sit
    - Each node is a card with favicon, title and a one-line summary. Opacity shows engagement.
    - Search queries appear as question nodes.
    - Bounced pages collapse into "+4 skipped". Unread branches are dashed.
-   - **My notes** (editable) and the generated, read-only **Field notes** sit in panes on the right. A stop with a note of its own carries a note marker (never a dashed outline: dashes mean skipped pages). The header exposes **Mark as learning** or **Mark as not learning**, with Undo.
-3. **Atlas** (full tab): the concept graph across all time.
+   - **My notes** (editable) and the generated, read-only **Field notes** sit in panes on the right. A stop with a note of its own carries a note marker (never a dashed outline: dashes mean skipped pages). The header exposes **Mark as learning** or **Mark as non-learning**, with Undo.
+3. **Concepts page** (full tab): the concept graph across all time.
    - Force layout. Colour shows the community (Louvain clusters); size shows exposure.
    - Concepts you learned or studied (§4.5) are drawn solid. **Concepts you only saw are hidden by default**; the switch "Include concepts I only saw" shows them faded.
    - With few concepts on the map (8 or fewer) every node is labelled; with more, only labels that would collide are culled.
    - Clicking a concept opens a card with its gloss, the pages that taught it, the expeditions it appeared in, and its neighbours.
    - A time slider replays the graph growing, which is a satisfying "look how much I've learned" moment.
    - **Never show the whole hairball by default.** Show the top N concepts and cull labels. The concept card has "I didn't learn this".
-4. **Journal:** thread and expedition cards, newest first. An expedition without notes of your own is shown at lower emphasis (secondary text, still AA) with a "No notes yet" hint; one with My notes or a stop note is at full contrast. The thread page's sessions follow the same rule. Plus a weekly digest. A thread card opens the **thread page**: sessions on a timeline, plus the living note (§4.7).
-   - **Select** (or Shift/⌘-click a card) shows checkboxes. An action bar shows the count, Start thread, Add to thread, Merge into one expedition, Mark as learning/not learning, and Cancel (also Esc). Closed expeditions merge into the earliest selected expedition; selecting a thread for merge includes its sessions.
+4. **Expeditions page** (home): Expedition and Thread cards grouped by date, newest first. An expedition without notes of your own is shown at lower emphasis (secondary text, still AA) with a "No notes yet" hint; one with My notes or a stop note is at full contrast. The thread page's sessions follow the same rule. Ask and the weekly digest also live here. A thread card opens the **thread page**: sessions on a timeline, plus the living note (§4.7).
+   - **Select** (or Shift/⌘-click a card) shows checkboxes. An action bar shows the count, Start thread, Add to thread, Merge into one expedition, Mark as learning, Mark as non-learning, and Cancel (also Esc). Closed expeditions merge into the earliest selected expedition; selecting a thread for merge includes its sessions.
    - Dropping an expedition onto another card opens a small menu for the eligible thread and merge actions. Every drop action is also available through keyboard-operable selection. There are no repeated per-card attach links.
-   - Suggestions sit on the cards: thread suggestions have Add/Dismiss; **Same topic as …?** appears on both expedition cards with Merge/Dismiss. Dismissing either side persists across reloads and later wrap-ups. The Journal offers Undo after applying an organising action.
-5. **Search and Ask:** hybrid keyword and semantic search over pages, concepts and notes. "Ask" answers from your own pages and cites them.
+   - Suggestions sit on the cards: thread suggestions have Add/Dismiss; **Same topic as …?** appears on both expedition cards with Merge/Dismiss. Dismissing either side persists across reloads and later wrap-ups. The Expeditions page offers Undo after applying an organising action.
+5. **Visits page** (full tab): a day’s Visits drawn as one tree across Expeditions.
+6. **Search and Ask:** hybrid keyword and semantic search over pages, concepts and notes. "Ask" answers from your own pages and cites them.
 
 **Export:** continuous sync to an **Obsidian vault**. The companion (§6.1) writes the files, and only inside the folder you choose. Each expedition and each concept gets its own note, with `[[wikilinks]]` and frontmatter. Obsidian's graph view then becomes a second view for free. Markdown zip and JSON dump exports are also available.
 
 ### App shell
 
-Journal, Trail, Atlas, expedition, thread, Settings and onboarding share one `TrailmapShell`. Its top bar stays visible while the page scrolls: Trailmap returns to the Journal, Journal · Trail · Atlas marks the active section (including Journal for expedition and thread), Search opens and focuses Journal search (`/` or `⌘K`), and the gear opens Settings. The model-health attention banner appears once, below the bar.
+Visits, Expeditions, Concepts, Review, Expedition, Thread, Settings and onboarding share one `TrailmapShell`. Its top bar stays visible while the page scrolls: Trailmap returns to Expeditions. Visits · Expeditions · Concepts appear in that order, followed by Review when enabled. Expedition and Thread pages highlight Expeditions. Search opens and focuses the search box (`/` or `⌘K`), and the gear opens Settings. The model-health attention banner appears once, below the bar.
 
-Every full-tab page uses the same base background and raised card surface. The page header pairs a title and one-line description with an actions slot; expedition and thread add a “Journal / title” breadcrumb. Reading and settings views have a constrained width, while Trail and Atlas use the full width for their maps. The compact side panel keeps its own content layout, with the same background and a Trailmap header with icon links to Journal, Trail, Atlas and Settings.
+Every full-tab page uses the same base background and raised card surface. The page header pairs a title and one-line description with an actions slot; expedition and thread add a “Expeditions / title” breadcrumb. Reading and settings views have a constrained width, while Visits and Concepts use the full width for their maps. The compact side panel keeps its own content layout, with the same background and a Trailmap header with icon links to Visits, Expeditions, Concepts and Settings.
 
 ## 6. Tech stack
 
@@ -295,7 +297,7 @@ Every full-tab page uses the same base background and raised card surface. The p
 | Keyword search | MiniSearch, fused with vector results via RRF | Tiny and in-browser |
 | Graph data and algorithms | **graphology** (Louvain, metrics) | Shared by both views |
 | Trail view | **React Flow + elkjs** (layered layout) | Readable cards, good for DAG-shaped trails |
-| Atlas view | **Sigma.js** (WebGL) | Handles thousands of nodes smoothly. It draws on a canvas, so read node colours from Astryx's CSS variables at runtime to follow the theme and dark mode. |
+| Concepts view | **Sigma.js** (WebGL) | Handles thousands of nodes smoothly. It draws on a canvas, so read node colours from Astryx's CSS variables at runtime to follow the theme and dark mode. |
 | Background work | Job queue persisted in IndexedDB, driven by WebExtension alarms. Chromium uses a service worker; Gecko MV3 uses a non-persistent background document. | Either background context can unload, so jobs are resumable and idempotent. |
 | LLM | Provider interface with four providers: **Sign in with ChatGPT** (uses your plan), Anthropic API (your own key), Ollama (local), and Chrome's built-in on-device model where your hardware supports it. The first three run in the companion, so credentials never enter the browser. One shared output validator (Zod) checks every provider's JSON. | Lets you trade quality, cost and privacy per task |
 | Local companion | Native Messaging host written in TypeScript and compiled to one binary with `bun build --compile`. Lives in the same repo as the extension and shares its Zod message schemas. | See §6.1 |
@@ -441,7 +443,7 @@ Before the stream opens, the response may carry a `detail` field. Use the HTTP s
 
 - **Everything stays local.** There is no hosted backend; the only backend is the companion on your computer (§6.1). The only thing that leaves the machine is text from filtered, engaged pages, sent to the LLM you choose. A "Sent-to-model" log shows exactly what went out.
 - **Model audit:** the companion waits for the extension to durably record the provider, model, instructions, input and source identifiers before every inference dispatch, including fallbacks and repairs. This is permission to send, not proof of delivery. Each completed attempt updates that same row with `finishedAt`, its success, failure or cancellation, and any error code. The log shows what was **Sent** and **Returned**: validated JSON, or the model text when validation failed (up to 32 KiB of UTF-8). Legacy rows may have no outcome. Lost connections can interrupt attempts.
-- **Model diagnostics:** Settings shows pending, failing and failed model job counts by kind, with the latest stable error code, failure attempts and retry time. Retry now reschedules failed or backed-off jobs without bypassing sign-in requirements. Three consecutive failures with the same code within ten minutes trigger a side panel and Journal banner that clears on the next successful model job.
+- **Model diagnostics:** Settings shows pending, failing and failed model job counts by kind, with the latest stable error code, failure attempts and retry time. Retry now reschedules failed or backed-off jobs without bypassing sign-in requirements. Three consecutive failures with the same code within ten minutes trigger a banner on the side panel and Expeditions page that clears on the next successful model job.
 - **Audit export:** Settings downloads the selected number of newest rows as `trailmap-model-log-<date>.jsonl`, with optional matching job diagnostics. By default, it substitutes UTF-8 byte lengths and SHA-256 hashes for instructions, input and output, but retains canonical URLs and identifiers. Unchecking the redaction option exports the stored text. The Blob download needs no permission, and saved files cannot be recalled.
 - **My notes:** the user's own notes are sent to a model only to build concepts, match threads and write living notes, and only while *Use my notes to build concepts and threads* is on (§4.5a). With it off they never leave the machine.
 - **Forget controls:** forget a page, an expedition or a site. This is a hard delete and also removes the evidence it contributed to concepts and the associated audit rows, including their outputs.
@@ -459,14 +461,14 @@ Before the stream opens, the response may carry a `detail` field. Use the HTTP s
 | **M0.5: Companion spike** (1–2 days) | A Native Messaging "hello world" and the `install` command. ChatGPT sign-in over loopback, with tokens in the Keychain. One streamed `/v1/responses` call that summarizes a page, trying JSON-schema output. | From the extension you can sign in, refresh the token, and get a structured summary back, without a token ever showing up in the browser. |
 | **M1: Expeditions** (1–2 wks) | Engagement scoring, filters, local embeddings (segmentation needs them), segmentation, side panel live trail, manual merge and split. | At least 80% of your expeditions look right without manual fixes. |
 | **M2: Notes** (2 wks) | LLM provider layer in the companion (ChatGPT sign-in, Anthropic key, Ollama), a queue that respects the weekly cap, per-page enrichment, expedition titles and questions, field notes, Obsidian export. | **You stop wanting to take notes by hand.** Use it daily for 2 weeks before going further. |
-| **M3: Threads and Atlas** (2–3 wks) | Threads (matching, living notes, the "picking up" card, the thread page), concept resolution, Atlas view, hybrid search. | Coming back to a topic after a few days lands in the same thread, and clicking a concept answers "where did I learn this?" correctly. |
+| **M3: Threads and Concepts** (2–3 wks) | Threads (matching, living notes, the "picking up" card, the thread page), concept resolution, Concepts page, hybrid search. | Coming back to a topic after a few days lands in the same thread, and clicking a concept answers "where did I learn this?" correctly. |
 | **M4: Depth** (ongoing) | History backfill, YouTube title and description capture (transcripts deferred), PDFs (pdf.js), Reddit/HN thread extractors, weekly digest, Ask, Firefox build, optional spaced-repetition review of concepts. | — |
 
 ## 10. Hard parts, ranked
 
 1. **Segmentation quality.** If expeditions are wrong, everything downstream is wrong, and the same goes for linking expeditions into threads. Build the correction UI early and log every correction.
 2. **Concept soup.** Duplicates, over-general concepts and one-off mentions. Under-extract, require evidence, and merge in batches.
-3. **The hairball.** Graphs look magical with 30 nodes and useless with 3,000. The expedition is the main unit; the Atlas is filtered by default.
+3. **The hairball.** Graphs look magical with 30 nodes and useless with 3,000. The expedition is the main unit; the concept map is filtered by default.
 4. **Extraction gaps.** Single-page apps, paywalls, PDFs, videos and infinite-scroll threads each need their own extractor over time.
 5. **MV3 lifecycle.** The service worker gets killed, so the job queue must be idempotent and resumable.
 6. **Cloud LLM trade-off.** Cost and privacy. Mitigated by filtering, batching and a local-model option.

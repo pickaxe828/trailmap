@@ -7,21 +7,21 @@ Trailmap turns learning-oriented browsing into trails, field notes and a concept
 ### Classification
 
 **Learning**:
-An Expedition in which the user was trying to understand something. Only Learning Expeditions get field notes, join threads and reach the Atlas.
+An Expedition in which the user was trying to understand something. Only Learning Expeditions get field notes or join Threads.
 
-**Not learning**:
-An Expedition with no lasting knowledge, such as shopping, booking or admin.
-_Avoid_: errand (in user-facing words; it is only the stored value), other browsing
+**Non-learning**:
+An Expedition with no lasting knowledge, such as shopping, booking or admin. It doesn't contribute evidence to the concept map.
+_Avoid_: not learning, errand, other browsing
 
 **Unclassified**:
 An Expedition Trailmap could not label, because nothing about it could be sent to a model.
 
 **Reclassification**:
-The user changing an Expedition's label (Learning, Not learning) away from the one Trailmap gave it, including labelling an Unclassified one. An undone Reclassification, or one whose Expedition is forgotten, no longer counts.
+The user changing an Expedition's label (Learning, Non-learning) away from the one Trailmap gave it, including labelling an Unclassified one. An undone Reclassification, or one whose Expedition is forgotten, no longer counts.
 _Avoid_: correction (too broad: merges, renames and splits are corrections too), override
 
 **Organising preferences**:
-The user's own rules for how Trailmap should organise their browsing, worded at a higher level than single cases. There are two kinds: learning preferences (what counts as Learning, e.g. "a quick search of a few seconds is Not learning") and merging preferences (which Expeditions belong together). Trailmap learns them from Reclassifications and merge feedback.
+The user's own rules for how Trailmap should organise their browsing, worded at a higher level than single cases. There are two kinds: learning preferences (what counts as Learning, e.g. "a quick search of a few seconds is Non-learning") and merging preferences (which Expeditions belong together). Trailmap learns them from Reclassifications and merge feedback.
 _Avoid_: classification rules, hints, learned rules
 
 **Merge feedback**:
@@ -39,3 +39,25 @@ _Avoid_: using it for the Expedition itself
 
 **Thread**:
 Research on one subject that spans several Learning Expeditions, possibly over days. Only Learning Expeditions join a Thread.
+
+### Pages
+
+**Visits page**:
+One day’s Visits drawn as a single tree across Expeditions.
+
+**Expeditions page**:
+The home page. It lists Expeditions and Threads by date and includes Ask and the weekly digest.
+_Avoid_: Journal
+
+**Concepts page**:
+The graph of Concepts across Expeditions, with evidence for each Concept.
+_Avoid_: Atlas
+
+### Notes
+
+**Page summary**:
+A model’s summary and key takeaways for one Page. Distinct from the field notes it writes about a whole Expedition.
+
+**My notes**:
+The user’s own words on an Expedition or one of its Visits. Trailmap never overwrites them.
+_Avoid_: page note, node note

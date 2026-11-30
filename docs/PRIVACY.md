@@ -7,9 +7,11 @@ WHAT TRAILMAP RECORDS
 - The pages you visit: address, title, time, the page you came from and how long you were active on it.
 - The text of pages it reads, so it can build trails, notes and a concept graph. This includes PDFs you open, Hacker News threads, the title and description of YouTube videos and, only if you turn them on, Reddit threads and AI chat answers.
 - Your search queries and Google AI Mode questions.
-- Your own highlights, stars and notes.
+- Your own highlights, stars and My notes.
 
 All of this is stored in the browser's storage for the extension, on your computer. Trailmap skips mail, banking, payment, chat and social sites by default, never reads pages with password fields, and lets you pause recording, skip any site, forget any page or delete everything.
+
+Visits, Expeditions and Concepts are local views of these records and the information derived from them.
 
 WHEN DATA LEAVES YOUR COMPUTER
 

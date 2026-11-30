@@ -8,6 +8,8 @@ An MV3 extension for Chromium, Firefox and Zen that turns learning-oriented brow
 
 Status: under construction.
 
+Open **Visits** for one day’s browsing tree, **Expeditions** (home) for Expeditions and Threads by date, or **Concepts** for the concept map. An individual Expedition still shows its own **Trail**.
+
 ## Install a release
 
 Every merge to `main` that passes CI is published on the [Releases](../../releases) page:
@@ -42,7 +44,7 @@ Requires Firefox 153+ or Zen based on Gecko 153+. Trailmap uses the same sidebar
 1. Build with `bun run build:firefox && bun run lint:firefox`. The unpacked build is `packages/extension/.output/firefox-mv3`.
 2. Install the companion for Firefox and Zen in one line: `bun run build:companion && packages/companion/dist/trailmap-companion install --browser firefox`.
 3. For a temporary install, go to `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select the Firefox build's `manifest.json`. Click Trailmap in the browser toolbar to open its sidebar. Temporary add-ons are removed on restart.
-4. In Trailmap **Settings → Companion**, look for **Companion connected**. In **Model providers**, sign in with ChatGPT if you want Page notes. Firefox and Zen do not have Chrome's built-in model; local MiniLM embeddings are separate. If MiniLM can't run, **Settings → Diagnostics** reports it; capture and keyword search still work.
+4. In Trailmap **Settings → Companion**, look for **Companion connected**. In **Model providers**, sign in with ChatGPT if you want generated Page summaries. Firefox and Zen do not have Chrome's built-in model; local MiniLM embeddings are separate. If MiniLM can't run, **Settings → Diagnostics** reports it; capture and keyword search still work.
 
 Native Messaging manifests go in `~/Library/Application Support/Mozilla/NativeMessagingHosts/` on macOS (verified in Zen 1.24.3b; it did **not** use `~/Library/Application Support/zen/NativeMessagingHosts/`) and `~/.mozilla/native-messaging-hosts/` on Linux. LibreWolf also gets a manifest in its own directory. `--mozilla-dir <dir>` overrides the parent directory (the installer appends `NativeMessagingHosts` or `native-messaging-hosts`). `uninstall` accepts the same flags; `--browser all` is the default for both commands.
 
