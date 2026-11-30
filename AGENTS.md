@@ -56,7 +56,7 @@ Before you finish a ticket run all of: `bun run typecheck && bun run test && bun
 - `recorder.ts` (`VisitRecorder`) is the one place that decides parents, transitions and active time. It never touches `chrome.*`: it takes a `BrowserEventSource` (`events.ts`), a `RecorderStateStore` (`state-store.ts`), a clock and an id generator. `chrome-events.ts` is the only file with `chrome.*` calls; `testing.ts` has `FakeBrowser` and `FakeClock` for unit tests.
 - Later tickets extend the recorder rather than adding their own navigation listeners: `recorder.subscribe(listener)` reports every Visit created or updated, `recorder.getCurrentVisit(tabId)` says what a tab is showing, and the `shouldRecord(url)` option is where privacy filters plug in.
 - `source-kind.ts` owns extractor, scoring and enrichment dispatch for articles, YouTube, PDFs and forum threads. Chat and Google AI Mode keep their own capture flows.
-- Saving non-empty My notes on a Visit marks it `read` in the note transaction. Route saves through `recorder.savePageNote` so subsequent capture cannot overwrite the promotion; deleting or undoing the note does not lower engagement.
+- Saving non-empty My notes from the side panel while a page is open marks that Visit `read` in the same transaction (`editMyNotes` with `edit.visitId`). Route the save through `recorder.saveMyNotes` so subsequent capture cannot overwrite the promotion; deleting the text does not lower engagement. There is no per-page note: My notes belong to the Expedition.
 - Anything that must survive a service-worker restart goes in `RecorderState` (saved after every event).
 
 ## Google AI Mode
@@ -72,11 +72,11 @@ Before you finish a ticket run all of: `bun run typecheck && bun run test && bun
 
 ## Side panel notes
 
-`entrypoints/sidepanel/ThisPage.tsx` follows the admitted current Visit and reads its Note, Expedition and Page summary live. Key each `NoteEditor` to its source so blur or a Visit switch flushes `notes/autosave.ts` to the original target. Autosaves update one `note` or counts-only `my-notes` correction per session; use the existing notes enrichment and Forget paths. Details: `trailmap-notes/notes-49.md`.
+`entrypoints/sidepanel/ThisPage.tsx` follows the admitted current Visit and reads its Expedition (with `myNotes`) and Page summary live. There is one My notes editor, the same on every page of the Expedition; key the `NoteEditor` to the Expedition so blur or a switch flushes `notes/autosave.ts` to the original target. Autosaves update one counts-only `my-notes` correction per session (not undoable: the log never holds the text); use the existing notes enrichment and Forget paths. Forgetting a Visit keeps My notes, and its confirmation says so. Dexie v17 (`db/unify-my-notes.ts`) folded the old stop notes into `myNotes` and dropped the `notes` table; never write into My notes again from code. Details: `trailmap-notes/notes-49.md`.
 
 ## Expeditions undo
 
-`packages/extension/src/expeditions/recent.ts` reads Recent changes (latest 20 undoable `note` and `expeditions-*` corrections) and explains refused undos (`forgotten | undone | conflict`). Undo is the log row's `before` payload, so new derived data must keep joining the Forget cascade, which deletes the row. Details: `trailmap-notes/notes-33.md`.
+`packages/extension/src/expeditions/recent.ts` reads Recent changes (latest 20 undoable `expeditions-*` corrections; legacy `note` rows were marked not undoable, so they report `conflict`) and explains refused undos (`forgotten | undone | conflict`). Undo is the log row's `before` payload, so new derived data must keep joining the Forget cascade, which deletes the row. Details: `trailmap-notes/notes-33.md`.
 
 ## Sendable model sources
 
@@ -88,7 +88,7 @@ Before you finish a ticket run all of: `bun run typecheck && bun run test && bun
 
 ## My notes
 
-`Expedition.myNotes` is the user's own Markdown, kept beside the generated `fieldNotes` (which never carry user edits). `packages/extension/src/notes/` builds the `notes_enrichment` input (`input.ts`, user text only, setting-aware), debounces and queues it (`enqueue.ts`) and runs it (`handler.ts`). Its concepts are `ConceptEvidence` rows with role `learned` (`concepts/learned.ts`), anchored at the Expedition or at the stop a note is attached to. Model tasks read sendable notes through `privacy/my-notes-source.ts`; local ranking still honours `usesMyNotes(settings)`. Details: `trailmap-notes/notes-25.md`.
+`Expedition.myNotes` is the user's own Markdown, kept beside the generated `fieldNotes` (which never carry user edits). `packages/extension/src/notes/` builds the `notes_enrichment` input (`input.ts`, user text only, setting-aware), debounces and queues it (`enqueue.ts`) and runs it (`handler.ts`). Its concepts are `ConceptEvidence` rows with role `learned` (`concepts/learned.ts`), anchored at the Expedition (`visitId === expeditionId`). Model tasks read sendable notes through `privacy/my-notes-source.ts`; local ranking still honours `usesMyNotes(settings)`. Details: `trailmap-notes/notes-25.md`.
 
 ## Concepts: what I learned
 

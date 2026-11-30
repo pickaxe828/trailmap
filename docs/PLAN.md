@@ -21,7 +21,7 @@ You never have to take notes. The extension writes the notes, and you only corre
 | Quiet capture | Records how you move between pages, how long you actually read, what you searched for and what you highlighted. Skips private sites by default. | M0 |
 | Companion + sign-in | Continue with ChatGPT, an Anthropic key, or Ollama. Credentials stay in the Keychain. | M0.5 |
 | Expeditions | Browsing grouped automatically into trips around one question, each titled like "How do CRDTs handle deletes?". Non-learning Expeditions are kept out of the way. | M1 |
-| Live trail (side panel) | The current expedition growing as a small tree, with one-click star, note, split and ignore-site. | M1 |
+| Live trail (side panel) | The current expedition growing as a small tree, with one-click star, split and ignore-site, and one **My notes** editor for the Expedition. | M1 |
 | Corrections | Rename, merge, split, move a page, forget a page. | M1 |
 | Page summaries | Each page you read gets a one-line summary, key takeaways and the concepts it covers. | M2 |
 | Field notes | Written automatically when an expedition ends: the question, what you found, key ideas with sources, how the trail went, and loose ends. You can edit them. | M2 |
@@ -60,7 +60,7 @@ The rule: **nothing requires your action.** Every button is a correction or an e
 
 **2. Every day: just browse**
 - The toolbar icon shows whether recording is on. Click it to open the side panel.
-- In the side panel you can, if you want, ⭐ a key page, add a note, split off a new expedition, or ignore a site.
+- In the side panel you can, if you want, ⭐ a key page, write My notes for the Expedition (the same text on every page of it), split off a new expedition, or ignore a site.
 - Text you select or copy is saved as a highlight automatically.
 - **Coming back to a topic days later (M3):** the side panel shows "Picking up: *CRDTs* (last session 4 days ago)", with what you found last time and your loose ends. Pages you've already read are marked, so you don't reread them by accident.
 
@@ -127,10 +127,10 @@ The rule: **nothing requires your action.** Every button is a correction or an e
 | `Thread` | title, question, status (`active` / `dormant` / `done`), lastActiveAt, livingNote (Markdown), centroid embedding, conceptIds |
 | `Concept` | name, aliases[], kind (concept / person / tool / work / event / place), gloss, embedding, exposure score, firstSeen |
 | `Edge` | from, to, type, weight, evidence: visitIds[] |
-| `Highlight` / `Note` | text the user selected or copied, plus optional manual notes on any node. A note on a stop is also *my notes* input (§4.5a). |
+| `Highlight` | text the user selected or copied. |
 | `ConceptEvidence` | one row per mention: concept, role (`explains` / `mentions` / `uses` from a Page, or **`learned`** from the user's own notes), the Visit or Expedition it points at |
 
-**Two kinds of notes, never mixed.** `fieldNotes` are generated and keep updating. `myNotes` (**My notes**) are the user's words, are never overwritten, and are the strongest signal of what was *learned* rather than *seen*. Old edited field notes were migrated into `myNotes` (they are recognised by their `field-notes` correction-log entry).
+**Two kinds of notes, never mixed.** `fieldNotes` are generated and keep updating. `myNotes` (**My notes**) are the user's words, are never overwritten, and are the strongest signal of what was *learned* rather than *seen*. Old edited field notes were migrated into `myNotes` (they are recognised by their `field-notes` correction-log entry). There is no note on a single page or stop: the former per-stop notes were appended to `myNotes` under `### <page title>` headings in Trail order (the one time Trailmap writes into My notes; it ignores `MY_NOTES_LIMIT` so no words are lost).
 
 **Edge types, kept to a small fixed set:**
 - *Trail edges:* `navigated_from`, `searched`, `opened_in_new_tab`.
@@ -157,7 +157,7 @@ capture ──▶ filter ──▶ segment ──▶ enrich (LLM) ──▶ reso
 - **Backfill on day one:** `chrome.history.search` plus `getVisits` returns `transition` and `referringVisitId`, which is often filled in. That is enough to rebuild rough trails from past history, using URLs and titles only. Page text can be enriched later if you want it.
 
 ### 4.2 Filter (keeping the mess out)
-- **Engagement levels:** `bounced` is under 10 s active and no scroll. `skimmed` is 10–60 s. `read` needs at least 45 s active **and** at least 30% scrolled, or any selection or copy; time alone or a quick scroll alone is a skim. Saving non-empty My notes on a Visit marks any Visit `read`, including a video, PDF or forum thread; deleting the note does not lower engagement. The thresholds are constants in `capture/engagement.ts`. Bounced visits stay as faint nodes in the trail and are never sent to the LLM.
+- **Engagement levels:** `bounced` is under 10 s active and no scroll. `skimmed` is 10–60 s. `read` needs at least 45 s active **and** at least 30% scrolled, or any selection or copy; time alone or a quick scroll alone is a skim. Saving non-empty My notes from the side panel while a page is open marks that page's Visit `read`, including a video, PDF or forum thread; deleting the note does not lower engagement. The thresholds are constants in `capture/engagement.ts`. Bounced visits stay as faint nodes in the trail and are never sent to the LLM.
 - **Default deny-list:** mail, banking, calendars, chat, social feeds, checkout pages, localhost and intranet hosts, and any page with a password field.
 - **Per-site toggle** in the side panel, plus a global pause hotkey. Skipping a site purges its Trailmap records and blocks future capture; pausing does not erase previous history.
 - **URL canonicalization:** use `rel=canonical`, drop `utm_*` parameters and session tokens.
@@ -203,12 +203,12 @@ A recorded AI Mode conversation uses the same enrichment and concept pipeline. I
 
 ### 4.5a Concepts from my notes
 What the user learned is not all that a page covered, so their own notes feed the semantic graph.
-- **Input:** `notes_enrichment` sends only the user's text: **My notes** (`n0`) and the notes attached to stops (`n1…`), each with a ref. No Page text, title or URL goes with it. Stops on skipped or private sites are left out.
-- **Output:** concepts (name, kind, gloss, the note they came from) and relations between them. Each concept is stored as `ConceptEvidence` with the new role **`learned`**, anchored at the Expedition (My notes) or at the stop the note belongs to, so Forget and the provenance rules apply. The resolver in §4.5 joins them to existing concepts (exact name or alias, then cosine above 0.9). Uncertain pairs do not get a merge verdict.
+- **Input:** `notes_enrichment` sends only the user's text: the Expedition's **My notes** (`n0`). No Page text, title or URL goes with it. My notes are about the Expedition, not a site, so skipping or forgetting a page does not change them.
+- **Output:** concepts (name, kind, gloss, the note they came from) and relations between them. Each concept is stored as `ConceptEvidence` with the new role **`learned`**, anchored at the Expedition (`visitId` is the Expedition id), so Forget and the provenance rules apply. The resolver in §4.5 joins them to existing concepts (exact name or alias, then cosine above 0.9). Uncertain pairs do not get a merge verdict.
 - **Visibility:** a concept with `learned` evidence is visible at once. It needs no page. Non-learning Expeditions never contribute to the concept map.
-- **Reruns:** saving My notes or a stop note queues one pass, debounced to one minute. A newer save replaces the waiting one. A pass replaces everything the Expedition's notes taught before, and clearing the notes removes it straight away.
+- **Reruns:** saving My notes queues one pass, debounced to one minute. A newer save replaces the waiting one. A pass replaces everything the Expedition's notes taught before, and clearing the notes removes it straight away.
 - **Setting:** *Use my notes to build concepts and threads* (Settings → Privacy) is on by default. When it is off, My notes are not sent to a model for any task: the job is dropped without a request, and thread matching and the living note leave them out. Every call that does go out is in the Sent-to-model log (task "My notes").
-- **Forget:** forgetting a stop removes what its note taught, and the remaining notes are asked about again. Forgetting an Expedition removes all of it, with the audit rows.
+- **Forget:** forgetting a Visit keeps My notes and what they taught. Forgetting the Expedition removes all of it, with the audit rows.
 
 ### 4.6 Synthesize field notes (when an expedition closes, or on demand)
 Automatic closure (§4.3) and **Wrap up** use the same durable job. After wrap-up, queue field notes for learning expeditions with eligible content. Generated field notes are rewritten whenever the job reruns and are never edited by the user; the user's words go in **My notes** (§4.5a). Jobs survive service-worker restarts; the end time used by thread matching is the expedition's last activity.
@@ -255,13 +255,13 @@ An expedition is one sitting. When you come back to a topic days later, that sit
 
 ## 5. Views
 
-1. **Side panel, "Live trail"** (`chrome.sidePanel`): the current expedition grows as a small tree with a "you are here" marker. One-click actions: ⭐ key page, ✏️ note, ✂️ split here, 🚫 ignore site.
+1. **Side panel, "Live trail"** (`chrome.sidePanel`): the current expedition grows as a small tree with a "you are here" marker. One-click actions: ⭐ key page, ✂️ split here, 🚫 ignore site. This page shows one **My notes** editor for the current Expedition, the same text on every page of it; the Forget confirmation for a page says the notes are kept.
 2. **Expedition page** (full tab):
    - The trail is drawn as a left-to-right layered graph.
    - Each node is a card with favicon, title and a one-line summary. Opacity shows engagement.
    - Search queries appear as question nodes.
    - Bounced pages collapse into "+4 skipped". Unread branches are dashed.
-   - **My notes** (editable) and the generated, read-only **Field notes** sit in panes on the right. A stop with a note of its own carries a note marker (never a dashed outline: dashes mean skipped pages). The header exposes **Mark as learning** or **Mark as non-learning**, with Undo.
+   - **My notes** (editable) and the generated, read-only **Field notes** sit in panes on the right. The header exposes **Mark as learning** or **Mark as non-learning**, with Undo.
 3. **Concepts page** (full tab): the concept graph across all time.
    - Force layout. Colour shows the community (Louvain clusters); size shows exposure.
    - Concepts you learned or studied (§4.5) are drawn solid. **Concepts you only saw are hidden by default**; the switch "Include concepts I only saw" shows them faded.
@@ -269,7 +269,7 @@ An expedition is one sitting. When you come back to a topic days later, that sit
    - Clicking a concept opens a card with its gloss, the pages that taught it, the expeditions it appeared in, and its neighbours.
    - A time slider replays the graph growing, which is a satisfying "look how much I've learned" moment.
    - **Never show the whole hairball by default.** Show the top N concepts and cull labels. The concept card has "I didn't learn this".
-4. **Expeditions page** (home): Expedition and Thread cards grouped by date, newest first. An expedition without notes of your own is shown at lower emphasis (secondary text, still AA) with a "No notes yet" hint; one with My notes or a stop note is at full contrast. The thread page's sessions follow the same rule. Ask and the weekly digest also live here. A thread card opens the **thread page**: sessions on a timeline, plus the living note (§4.7).
+4. **Expeditions page** (home): Expedition and Thread cards grouped by date, newest first. An expedition without notes of your own is shown at lower emphasis (secondary text, still AA) with a "No notes yet" hint; one with My notes is at full contrast. The thread page's sessions follow the same rule. Ask and the weekly digest also live here. A thread card opens the **thread page**: sessions on a timeline, plus the living note (§4.7).
    - **Select** (or Shift/⌘-click a card) shows checkboxes. An action bar shows the count, Start thread, Add to thread, Merge into one expedition, Mark as learning, Mark as non-learning, and Cancel (also Esc). Closed expeditions merge into the earliest selected expedition; selecting a thread for merge includes its sessions.
    - Dropping an expedition onto another card opens a small menu for the eligible thread and merge actions. Every drop action is also available through keyboard-operable selection. There are no repeated per-card attach links.
    - Suggestions sit on the cards: thread suggestions have Add/Dismiss; **Same topic as …?** appears on both expedition cards with Merge/Dismiss. Dismissing either side persists across reloads and later wrap-ups. The Expeditions page offers Undo after applying an organising action.
