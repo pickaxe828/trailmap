@@ -43,10 +43,8 @@ function start() {
   const db = openTrailmapDb();
   void recoverModelAttempts(db).catch(() => {});
   let unseenNotes = 0;
-  const privacy = createRecordingPrivacy(() => unseenNotes, (host, settings) => forgetCascade(db, {
-    kind: 'forget-site', host, denied: host === undefined, chatCapture: settings?.chatCapture, redditThreads: settings?.redditThreads, targetIds: host ? [`site:${host}`] : [],
-    now: Date.now, newId: () => crypto.randomUUID(), quiet: true,
-  }));
+  const privacy = createRecordingPrivacy(() => unseenNotes, (intent) =>
+    forgetCascade(db, intent, { now: Date.now, newId: () => crypto.randomUUID() }));
   const recorder = new VisitRecorder({
     db,
     source: new ChromeEventSource(),

@@ -155,7 +155,7 @@ test('Forget re-scores surviving Concepts and Edges and removes text supported o
   const tombstone = concepts.find(({ name }) => name === 'Tombstone')!;
   const relation = edges.find(({ type }) => type === 'related_to')!;
   expect(relation).toMatchObject({ weight: 2, evidence: ['kept', 'lost'] });
-  await forgetCascade(db, { kind: 'forget-page', visitIds: [lost.id], now: () => now, newId: () => 'forget-log' });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: [lost.id] }, { now: () => now, newId: () => 'forget-log' });
   expect((await readVisibleConcepts(db)).map(({ name }) => name)).toEqual(['Vector clock']);
   expect(await db.concepts.get(tombstone.id)).toMatchObject({ firstSeen: kept.startedAt, exposure: 1, gloss: 'Tombstone' });
   expect(await db.edges.get(relation.id)).toMatchObject({ evidence: ['kept'], weight: 1 });
@@ -199,7 +199,7 @@ test('Forget fences a leased verdict and purges its multi-Visit audit, even when
   }).runNext();
   await Promise.race([dispatched.promise, running.then(() => { throw new Error('Verdict did not dispatch'); })]);
   let logId = 0;
-  await forgetCascade(db, { kind: 'forget-expedition', visitIds: [lost.id], now: () => now, newId: () => `log-${++logId}` });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: [lost.id] }, { now: () => now, newId: () => `log-${++logId}` });
   finish.resolve();
   await running;
   expect(await db.pages.get(survivor.canonicalUrl)).toMatchObject({ enrichedAt: null });
@@ -217,7 +217,7 @@ test('Forget removes an inferred relation without mistaking its other input for 
   expect(await verdict.runNext()).toBe(true);
   await enriched('c', [mention('Tombstone', 'explains')], { engagement: 'read' });
   expect((await readVisibleConceptGraph(db)).edges.filter(({ type }) => type === 'related_to')).toHaveLength(1);
-  await forgetCascade(db, { kind: 'forget-page', visitIds: [lost.id], now: () => now, newId: () => 'forget-log' });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: [lost.id] }, { now: () => now, newId: () => 'forget-log' });
   const { concepts, edges } = await readVisibleConceptGraph(db);
   expect(concepts.map(({ name }) => name).sort()).toEqual(['Borderline', 'Tombstone']);
   expect(edges.filter(({ type }) => type === 'related_to')).toEqual([]);

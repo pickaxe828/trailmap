@@ -234,18 +234,16 @@ export function createCorrections({ db, now, newId }: CorrectionsOptions) {
     },
 
     async forgetPage(canonicalUrl: string): Promise<ForgetResult> {
-      const visitIds = (await db.visits.where('canonicalUrl').equals(canonicalUrl).primaryKeys()) as string[];
-      return forgetCascade(db, { kind: 'forget-page', visitIds, pageUrls: [canonicalUrl], now, newId });
+      return forgetCascade(db, { kind: 'forget-page', canonicalUrl }, { now, newId });
     },
 
     async forgetExpedition(expeditionId: string): Promise<ForgetResult> {
-      const visitIds = (await db.visits.where('expeditionId').equals(expeditionId).primaryKeys()) as string[];
-      return forgetCascade(db, { kind: 'forget-expedition', visitIds, expeditionIds: [expeditionId], now, newId });
+      return forgetCascade(db, { kind: 'forget-expedition', expeditionId }, { now, newId });
     },
 
     /** `host` is a site key: the hostname and its subdomains. */
     async forgetSite(host: string): Promise<ForgetResult> {
-      return forgetCascade(db, { kind: 'forget-site', host, targetIds: [`site:${host}`], now, newId });
+      return forgetCascade(db, { kind: 'forget-site', host }, { now, newId });
     },
 
     /** The skip list itself is owned by the privacy controller; this only records the change. */

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Expedition, Page, Visit } from '@trailmap/shared';
 import { openTrailmapDb } from '../db/db';
 import { createCorrections } from './corrections';
+import { forgetCascade, forgetTables } from './forget';
 
 let db: ReturnType<typeof openTrailmapDb>;
 let ids: number;
@@ -81,6 +82,34 @@ async function everything() {
   const rows = await Promise.all(db.tables.map((t) => t.toArray()));
   return JSON.stringify(rows);
 }
+
+test('each IndexedDB table has a Forget rule or is explicitly independent of captured sources', () => {
+  const claimed = forgetTables(db).map(({ name }) => name);
+  // These contain provider/queue state or content-free lifetime counters, not source records.
+  const independent = ['queueHolds', 'modelHealth', 'aiModeStats'];
+  expect([...claimed, ...independent].sort()).toEqual(db.tables.map(({ name }) => name).sort());
+});
+
+test('a late Forget failure rolls back the entire deletion', async () => {
+  await seed();
+  const before = await everything();
+  // The first new id writes the audit tombstone. The second tries to write the correction.
+  let writes = 0;
+  const lateFailure = createCorrections({ db, now: () => 5_000, newId: () => {
+    if (++writes === 1) return 'audit';
+    throw new Error('Correction ID unavailable');
+  } });
+  await expect(lateFailure.forgetPage('https://secret.example/s')).rejects.toThrow('Correction ID unavailable');
+  expect(await everything()).toBe(before);
+});
+
+test('delete everything clears the local database, without leaving Forget log rows', async () => {
+  await seed();
+  await db.aiModeStats.add({ id: 'google-ai-mode', successes: 1, failures: 1 });
+  const result = await forgetCascade(db, { kind: 'delete-everything' }, { now: () => 5_000, newId: () => `id-${++ids}` });
+  expect(result.visitIds.sort()).toEqual(['a', 'b', 's', 's2']);
+  expect((await Promise.all(db.tables.map((table) => table.count()))).every((count) => count === 0)).toBe(true);
+});
 
 test('forgetting a Page removes its Visits, Query, Highlights, Notes, jobs, audit rows and log entries everywhere', async () => {
   await seed();

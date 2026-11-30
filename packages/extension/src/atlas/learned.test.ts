@@ -103,6 +103,6 @@ test('forgetting the only evidence for a dismissed concept drops its dismissal t
   const { forgetCascade } = await import('../corrections/forget');
   await seed([evidence('1', 'taa', 'a')], [visit('a')]);
   await dismissConcept(db, 'taa', 100);
-  await forgetCascade(db, { kind: 'forget-page', visitIds: ['a'], now: () => 200, newId: () => crypto.randomUUID() });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: ['a'] }, { now: () => 200, newId: () => crypto.randomUUID() });
   expect(await db.dismissedConcepts.count()).toBe(0);
 });

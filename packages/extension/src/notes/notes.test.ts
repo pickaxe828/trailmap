@@ -146,7 +146,7 @@ test('Forget takes learned evidence along with the Expedition, or with the stop 
   now += NOTES_DEBOUNCE_MS;
   await drain(queue());
   // Forgetting the stop: its concept goes, My notes' concept stays, and the shared relation is rebuilt by a new pass.
-  await forgetCascade(db, { kind: 'forget-page', visitIds: ['v2'], now: () => now, newId: () => crypto.randomUUID() });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: ['v2'] }, { now: () => now, newId: () => crypto.randomUUID() });
   expect((await db.concepts.toArray()).map(({ name }) => name)).toEqual(['Tombstone']);
   expect(await db.edges.count()).toBe(0);
   expect(await db.notes.count()).toBe(0);
@@ -155,7 +155,7 @@ test('Forget takes learned evidence along with the Expedition, or with the stop 
   // Forgetting the Expedition removes the rest, and the audit rows that quoted it.
   await db.sentToModel.put({ id: 'a1', at: 1, task: 'notes_enrichment', expeditionId: 'e1', provider: 'p', model: 'm', instructions: 'i',
     input: [{ role: 'user', content: 'Deletes need tombstones.' }] });
-  await forgetCascade(db, { kind: 'forget-expedition', visitIds: ['v1'], expeditionIds: ['e1'], now: () => now, newId: () => crypto.randomUUID() });
+  await forgetCascade(db, { kind: 'forget-expedition', expeditionId: 'e1' }, { now: () => now, newId: () => crypto.randomUUID() });
   expect(await db.conceptEvidence.count()).toBe(0);
   expect(await db.concepts.count()).toBe(0);
   expect(JSON.stringify(await Promise.all(db.tables.map((t) => t.toArray())))).not.toContain('tombstones');

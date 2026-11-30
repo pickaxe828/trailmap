@@ -116,7 +116,7 @@ test('forgetting the Visit removes the video description from every table', asyn
   await browser.reportPageContent(TAB, VIDEO, text(visitId), DOC);
   await browser.reportPageContent(TAB, VIDEO, { kind: 'watch', watchMs: 50_000 }, DOC);
   expect(await everything()).toContain('memtable');
-  await forgetCascade(db, { kind: 'forget-page', visitIds: [visitId], now: clock.now, newId: () => `f${++n}` });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: [visitId] }, { now: clock.now, newId: () => `f${++n}` });
   expect(await everything()).not.toContain('memtable');
   expect(await db.visits.count()).toBe(0);
 });

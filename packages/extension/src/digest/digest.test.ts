@@ -138,7 +138,7 @@ test('a page forgotten before the digest runs leaves nothing to send', () => wit
   await addExpedition(db, 'a');
   const { calls, queue, enqueue } = harness(db, ok);
   await enqueue();
-  await forgetCascade(db, { kind: 'forget-page', visitIds: ['v-a'], now: () => NOW, newId: () => crypto.randomUUID(), quiet: true });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: ['v-a'] }, { now: () => NOW, newId: () => crypto.randomUUID() });
   expect(await queue.runNext()).toBe(true);
   expect(calls).toHaveLength(0);
 }));
@@ -151,9 +151,9 @@ test('forgetting a source Expedition removes the digest; forgetting an unrelated
   await queue.runNext();
   expect(await db.digests.count()).toBe(1);
   await addExpedition(db, 'unrelated', { endedAt: TO + 5 * DAY }, 'other.test');
-  await forgetCascade(db, { kind: 'forget-expedition', visitIds: ['v-unrelated'], expeditionIds: ['unrelated'], now: () => NOW, newId: () => crypto.randomUUID(), quiet: true });
+  await forgetCascade(db, { kind: 'forget-expedition', expeditionId: 'unrelated' }, { now: () => NOW, newId: () => crypto.randomUUID() });
   expect(await db.digests.count()).toBe(1);
-  await forgetCascade(db, { kind: 'forget-expedition', visitIds: ['v-a'], expeditionIds: ['a'], now: () => NOW, newId: () => crypto.randomUUID(), quiet: true });
+  await forgetCascade(db, { kind: 'forget-expedition', expeditionId: 'a' }, { now: () => NOW, newId: () => crypto.randomUUID() });
   expect(await db.digests.count()).toBe(0);
   const everything = JSON.stringify(await Promise.all(db.tables.map((table) => table.toArray())));
   expect(everything).not.toContain('SECRET-DIGEST-WORDS');
@@ -168,7 +168,7 @@ test('forgetting a site removes digests written from it', () => withDb(async (db
   await enqueue();
   await queue.runNext();
   expect(await db.digests.count()).toBe(1);
-  await forgetCascade(db, { kind: 'forget-site', host: 'private.test', now: () => NOW, newId: () => crypto.randomUUID(), quiet: true });
+  await forgetCascade(db, { kind: 'skip-site', host: 'private.test' }, { now: () => NOW, newId: () => crypto.randomUUID() });
   expect(await db.digests.count()).toBe(0);
 }));
 

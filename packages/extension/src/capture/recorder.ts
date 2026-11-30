@@ -565,9 +565,8 @@ export class VisitRecorder {
           }
           const blocked = aiDocument ? current : visit;
           const visitIds = [...new Set([...previouslyScreened, ...(blocked ? [blocked.id] : [])])];
-          if (visitIds.length) await forgetCascade(db, {
-            kind: 'forget-page', visitIds, now: this.options.now, newId: this.options.newId, quiet: true,
-          });
+          if (visitIds.length) await forgetCascade(db, { kind: 'forget-visits', visitIds },
+            { now: this.options.now, newId: this.options.newId });
         }
         return;
       }

@@ -2,6 +2,7 @@ import { CHAT_SITES } from '../capture/chat-sites';
 import { REDDIT_TAB_PATTERNS } from '../capture/forum';
 import { RESCREEN_CHAT_MESSAGE } from '../capture/page-messages';
 import type { VisitRecorder } from '../capture/recorder';
+import type { PrivacyForgetIntent } from '../corrections/forget-intent';
 import { isRecordingRequest, PASSWORD_STATUS_CHANGED, TOGGLE_RECORDING_COMMAND, type RecordingStatus } from './messages';
 import { chatCaptureAllowed, recordingState, siteKey, type RecordingSettings, type RecordingState } from './policy';
 import { readRecordingSettings, saveRecordingSettings } from './settings';
@@ -13,13 +14,13 @@ const badges: Record<RecordingState, { text: string; title: string }> = {
 };
 
 /** `unseenNotes` is the toolbar count of field notes nobody has looked at yet; it takes the badge over from the recording state. */
-export function createRecordingPrivacy(unseenNotes: () => number, purge: (host?: string, settings?: RecordingSettings) => Promise<unknown>) {
+export function createRecordingPrivacy(unseenNotes: () => number, purge: (intent: PrivacyForgetIntent) => Promise<unknown>) {
   // Start fail-closed until preferences load and any interrupted purge completes.
   let settings: RecordingSettings = { paused: true, skippedHosts: [] };
   const ready = readRecordingSettings().then(async (saved) => {
     // Captured chat conversations survive this deny-list purge only for sites that are still opted in.
-    await purge(undefined, saved);
-    for (const host of saved.skippedHosts) await purge(host);
+    await purge({ kind: 'purge-denied', policy: saved });
+    for (const host of saved.skippedHosts) await purge({ kind: 'skip-site', host });
     settings = saved;
   });
   let recorder: VisitRecorder;
@@ -59,7 +60,8 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (host?:
     await Promise.all(tabs.map(({ id }) => id === undefined ? undefined : chrome.tabs.sendMessage(id, { type: RESCREEN_CHAT_MESSAGE }).catch(() => {})));
   }
 
-  function changeSettings(edit: (current: RecordingSettings) => RecordingSettings, skipHost?: string) {
+  function changeSettings(edit: (current: RecordingSettings) => RecordingSettings,
+    reason?: { kind: 'skip-site'; host: string } | { kind: 'chat-opt-out' | 'reddit-opt-out' }) {
     let chatChanged = false;
     const written = recorder.changeRecordingPolicy(async () => {
       const next = edit(settings);
@@ -69,9 +71,9 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (host?:
       try { await saveRecordingSettings(next); }
       catch (error) { settings = previous; throw error; }
       chatChanged = chatRules(previous) !== chatRules(next);
-      if (skipHost) await purge(skipHost);
-      // Turning a chat site or Reddit threads off removes what was captured from it.
-      if (chatChanged) await purge(undefined, next);
+      if (reason?.kind === 'skip-site') await purge(reason);
+      // Opt-outs use the new policy to remove captured content. Other recording-rule changes still retry deny-list cleanup.
+      if (chatChanged) await purge({ kind: reason?.kind === 'chat-opt-out' || reason?.kind === 'reddit-opt-out' ? reason.kind : 'purge-denied', policy: next });
     });
     settingsWritten = written.catch(() => {});
     return written.then(async () => {
@@ -85,7 +87,7 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (host?:
     return changeSettings((current) => ({
       ...current,
       skippedHosts: skip ? [...new Set([...current.skippedHosts, host])] : current.skippedHosts.filter((entry) => entry !== host),
-    }), skip ? host : undefined);
+    }), skip ? { kind: 'skip-site', host } : undefined);
   }
 
   async function getStatus(tabId: number | undefined): Promise<RecordingStatus> {
@@ -152,10 +154,12 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (host?:
               await changeSettings((current) => ({ ...current, useMyNotes: input.enabled }));
               return true;
             case 'set-chat-capture':
-              await changeSettings((current) => ({ ...current, chatCapture: { ...current.chatCapture, [input.site]: input.enabled } }));
+              await changeSettings((current) => ({ ...current, chatCapture: { ...current.chatCapture, [input.site]: input.enabled } }),
+                input.enabled ? undefined : { kind: 'chat-opt-out' });
               return true;
             case 'set-reddit-threads':
-              await changeSettings((current) => ({ ...current, redditThreads: input.enabled }));
+              await changeSettings((current) => ({ ...current, redditThreads: input.enabled }),
+                input.enabled ? undefined : { kind: 'reddit-opt-out' });
               return true;
             case 'edit-skip-list': {
               const value = input.site.trim();
