@@ -36,11 +36,18 @@ Before you finish a ticket run all of: `bun run typecheck && bun run test && bun
 - **No remote requests from extension pages.** The theme's Google Fonts import is stubbed out in `wxt.config.ts`; do not add CDNs, remote fonts or analytics. **Exception (ticket 15):** the offscreen Embedder can fetch MiniLM model assets on a cold cache. Input text stays local. `TRAILMAP_REAL_MINILM=1 bun run e2e --grep MiniLM` opts into the real-model smoke test, which skips offline and is disabled in CI; the default E2E suite uses the fake Embedder.
 - **Renderer exceptions:** React Flow needs its bundled base stylesheet and numeric SVG/ELK geometry; keep that geometry in named constants at the Trail renderer. Sigma needs its hidden DOM/canvas probe to convert Astryx theme colors to hex. Neither exception applies to ordinary UI.
 - **Domain vocabulary** comes from PLAN.md §3: Visit, Page, Query, Expedition, Thread, Concept, Edge, Highlight, Note; plus field notes, loose ends, living note, Atlas, Journal, companion. Use these words in code, test names and UI copy.
-- **Schemas live in `@trailmap/shared`.** Anything that crosses the extension/companion boundary is a Zod schema there, validated on receipt. The companion has a short fixed command set; never add "fetch a URL" or "read a file" messages.
+- **Native Messaging schemas live in `@trailmap/shared`.** Anything that crosses the extension/companion boundary is a Zod schema there, validated on receipt. The companion has a short fixed command set; never add "fetch a URL" or "read a file" messages.
 - **Database:** `packages/extension/src/db/db.ts`. Never edit an existing `version(n)` block; add `version(n + 1)`. Unit tests get `fake-indexeddb` from the test preload in `packages/extension/bunfig.toml` and use a unique database name per test.
 - **Tests:** build test-first (red, then green). Keep tests deterministic: fake the clock, the embedder and the LLM behind interfaces; point the companion at `Bun.serve` mocks; never call real OpenAI or Anthropic endpoints, or download anything, in tests.
 - **Privacy is a feature.** Never log tokens, keys or page text. Never commit secrets, private keys or `.env` files.
 - **Commits:** small Conventional Commits.
+
+## Extension-page requests
+
+1. Define the request's Zod schema and page-facing types beside the feature. Use `@trailmap/shared` only for the Native Messaging protocol.
+2. Add its sender policy to `packages/extension/src/page-messages/routes.ts`. Name the allowed pages and any per-action restrictions. The router requires this extension's ID and frame `0` by default. A page path permits query/fragment suffixes; use `{ exact: ... }` to require a bare URL. Use `allowMissingFrame` only for views that may not report a frame, never to admit a child frame.
+3. Call `router.register` in the feature's synchronous background setup. Pass the typed handler, its safe error reply, and a `ready` callback if work must wait. `entrypoints/background.ts` binds the one listener on startup; handlers return a value instead of sending replies themselves.
+4. Add a row to `page-messages/router.test.ts` for each distinct sender policy. Keep content-script/tab admission, offscreen worker requests and streaming Ports separate.
 
 ## Capture (navigation lineage)
 
@@ -60,7 +67,7 @@ Before you finish a ticket run all of: `bun run typecheck && bun run test && bun
 
 `packages/extension/src/corrections/` holds the side panel's one-click fixes (star, note, split, move, merge, rename, ignore site, forget).
 
-- `createCorrections` (`corrections.ts`, `forget.ts`) works on Dexie only. Each correction is one transaction that also writes a `corrections` log row with before/after state. `service.ts` routes side panel messages in the service worker; ignore-site goes through the privacy controller's `setSiteSkipped`, and forgets go through `recorder.forgetVisits` so an open tab can't write the forgotten Visit back.
+- `createCorrections` (`corrections.ts`, `forget.ts`) works on Dexie only. Each correction is one transaction that also writes a `corrections` log row with before/after state. `service.ts` handles admitted side panel requests; ignore-site goes through the privacy controller's `setSiteSkipped`, and forgets go through `recorder.forgetVisits` so an open tab can't write the forgotten Visit back.
 - **New derived data must join Forget.** Put its rule in the owning feature folder, declare every table the rule reads or writes, and register it in `FORGET_RULES` (`corrections/forget.ts`). Use the shared source impact from `forget-impact.ts`; the coordinator computes it before applying the ordered rules in one transaction. Keep Expedition repair before Thread refresh and clear signatures before re-queuing matches. Test the rule in its feature folder. `corrections/forget.test.ts` checks table coverage and scans every table for forgotten text. Correction-log entries that mention derived data must carry its `targetIds`.
 
 ## Side panel notes

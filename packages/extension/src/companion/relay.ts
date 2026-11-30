@@ -1,9 +1,22 @@
 import { z } from 'zod';
-import { CompanionEvent, CompanionResponse, ErrorCode, ErrorDetails, type CompanionRequestType } from '@trailmap/shared';
+import { CompanionEvent, CompanionRequest, CompanionResponse, ErrorCode, ErrorDetails, type CompanionRequestType } from '@trailmap/shared';
 import { CompanionRequestError, type RequestPayload, type ResponseFor } from './client';
 
 export const COMPANION_RELAY = 'trailmap.companion.request';
 export const COMPANION_EVENT = 'trailmap.companion.event';
+
+// Only the listed Native Messaging verbs can be relayed by a page.
+const pageVerbs = [
+  'companion.hello', 'auth.signIn', 'auth.status', 'auth.signOut', 'keys.set', 'keys.status', 'llm.models', 'vault.setFolder',
+] as const satisfies readonly CompanionRequestType[];
+export const CompanionRelayRequest = z.object({
+  type: z.literal(COMPANION_RELAY),
+  request: z.preprocess(
+    (raw) => typeof raw === 'object' && raw !== null ? { ...raw, id: 'relay' } : raw,
+    CompanionRequest.refine((request): request is Extract<CompanionRequest, { type: typeof pageVerbs[number] }> =>
+      pageVerbs.some((verb) => verb === request.type)),
+  ),
+});
 
 export const RelayReply = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), response: CompanionResponse }),
@@ -14,6 +27,8 @@ export const RelayReply = z.discriminatedUnion('ok', [
     details: ErrorDetails.optional(),
   }),
 ]);
+
+export type RelayReply = z.infer<typeof RelayReply>;
 
 const RelayedEvent = z.object({ type: z.literal(COMPANION_EVENT), event: CompanionEvent });
 

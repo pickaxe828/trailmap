@@ -14,11 +14,12 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('undo'), correctionId: id }),
 ]);
 export type JournalAction = z.infer<typeof actionSchema> | OrganisationPlan;
-export const journalMessage = z.object({ type: z.literal('trailmap.journalCorrection'), input: actionSchema });
+export const JOURNAL_CORRECTION = 'trailmap.journalCorrection';
+export const journalMessage = z.object({ type: z.literal(JOURNAL_CORRECTION), input: actionSchema });
 
 export async function correctJournal(input: JournalAction): Promise<string | null> {
   try {
-    const result: unknown = await chrome.runtime.sendMessage({ type: 'trailmap.journalCorrection', input });
+    const result: unknown = await chrome.runtime.sendMessage({ type: JOURNAL_CORRECTION, input });
     return typeof result === 'string' ? result : null;
   } catch { return null; }
 }

@@ -3,9 +3,10 @@ import type { IdleState } from '../capture/events';
 import type { VisitRecorder } from '../capture/recorder';
 import type { TrailmapDb } from '../db/db';
 import { getEmbedder } from '../embeddings/background';
+import type { PageRouter } from '../page-messages/router';
+import { pageRequests } from '../page-messages/routes';
 import type { RecordingSettings } from '../privacy/policy';
 import { expeditionCloseSettings, RECORDING_SETTINGS_KEY } from '../privacy/settings';
-import { isWrapUpRequest } from '../wrapup/messages';
 import { CLOSE_ALARM, scheduleExpeditionClose } from './close-alarm';
 import { EXPEDITION_IDLE_SECONDS } from './config';
 import { ExpeditionRecorder } from './expedition-recorder';
@@ -14,7 +15,7 @@ import { expeditionIdle } from './idle';
 const IDLE_KEY = 'trailmap.expeditionIdleDeadline';
 const SESSION_START_KEY = 'trailmap.expeditionSessionStartedAt';
 
-export function startSegmentation(db: TrailmapDb, recorder: VisitRecorder, getSettings: () => RecordingSettings) {
+export function startSegmentation(router: PageRouter, db: TrailmapDb, recorder: VisitRecorder, getSettings: () => RecordingSettings) {
   const workerStartedAt = Date.now();
   async function idleDeadline() {
     return (await chrome.storage.session.get({ [IDLE_KEY]: null }))[IDLE_KEY] as number | null;
@@ -79,16 +80,18 @@ export function startSegmentation(db: TrailmapDb, recorder: VisitRecorder, getSe
     await reconcile();
   });
 
-  chrome.runtime.onMessage.addListener((input: unknown, sender, reply) => {
-    if (sender.url !== chrome.runtime.getURL('/sidepanel.html') || !isWrapUpRequest(input)) return;
-    const at = Date.now();
-    const closed = enqueue(async () => {
-      await recorder.flushActiveTime();
-      await expeditions.close(at, input.expeditionId);
-    });
-    void closed.then(() => reply(true), () => reply(false));
-    void enqueue(async () => sync());
-    return true;
+  router.register(pageRequests.wrapUp, {
+    async handle({ expeditionId }) {
+      const at = Date.now();
+      const closed = enqueue(async () => {
+        await recorder.flushActiveTime();
+        await expeditions.close(at, expeditionId);
+      });
+      void enqueue(async () => sync());
+      await closed;
+      return true;
+    },
+    onError: () => false,
   });
 
   recorder.subscribe((change) => {

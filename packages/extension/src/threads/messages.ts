@@ -13,7 +13,8 @@ export const ThreadAction = z.discriminatedUnion('action', [
 export type ThreadAction = z.infer<typeof ThreadAction>;
 export type ThreadActionResult = { threadId: string | null } | null;
 export const THREAD_CORRECTION = 'trailmap.threadCorrection';
+export const ThreadCorrectionRequest = z.object({ type: z.literal(THREAD_CORRECTION) }).and(ThreadAction);
 
 export async function correctThread(action: ThreadAction): Promise<ThreadActionResult> {
-  return chrome.runtime.sendMessage({ type: THREAD_CORRECTION, ...action }).catch(() => null);
+  return chrome.runtime.sendMessage({ type: THREAD_CORRECTION, ...action } satisfies z.input<typeof ThreadCorrectionRequest>).catch(() => null);
 }

@@ -16,7 +16,7 @@ import { siteKey } from '../../privacy/policy';
 import { formatActiveTime } from '../../trail/format';
 import { buildTrail, type TrailNode } from '../../trail/tree';
 import type { useLiveTrail } from '../../trail/useLiveTrail';
-import { WRAP_UP_MESSAGE } from '../../wrapup/messages';
+import { WRAP_UP_MESSAGE, type WrapUpRequest } from '../../wrapup/messages';
 import { correct } from '../../corrections/client';
 import { expeditionHref } from '../../journal/links';
 import type { PriorRead } from '../../threads/picking-up';
@@ -151,7 +151,7 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
                     <Heading level={3} maxLines={2} className="min-w-0">{expedition.title}</Heading>
                     <HStack gap={1} align="center" className="shrink-0">
                     <Button size="sm" label="Wrap up" aria-label={`Wrap up expedition ${expedition.title}`}
-                      clickAction={async () => { await chrome.runtime.sendMessage({ type: WRAP_UP_MESSAGE, expeditionId: expedition.id }).catch(() => {}); }} />
+                      clickAction={async () => { await chrome.runtime.sendMessage({ type: WRAP_UP_MESSAGE, expeditionId: expedition.id } satisfies WrapUpRequest).catch(() => {}); }} />
                     <MoreMenu size="sm" alignment="end" label={`Actions for expedition ${expedition.title}`} items={[
                       { label: 'Rename', onClick: () => setDialogue({ kind: 'rename', expedition }) },
                       ...others.map((other) => ({

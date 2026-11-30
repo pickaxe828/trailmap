@@ -17,6 +17,7 @@ import { startSearch } from '../search/background';
 import { startAsk } from '../ask/background';
 import { startDigests } from '../digest/background';
 import { startReview } from '../review/background';
+import { createPageRouter } from '../page-messages/router';
 import { configurePanelAction, isFirefox } from '../platform/browser';
 import { readPdfOnPlatform } from '../platform/pdf';
 
@@ -27,7 +28,10 @@ export default defineBackground({
 });
 
 function start() {
-  startCompanion();
+  // Bind the page listener and register its routes in this same startup turn.
+  const pageRouter = createPageRouter(chrome.runtime);
+  chrome.runtime.onMessage.addListener(pageRouter.receive);
+  startCompanion(pageRouter);
 
   configurePanelAction();
 
@@ -62,19 +66,19 @@ function start() {
     newId: () => crypto.randomUUID(),
   });
   recorder.start();
-  startAiCitationLinks(recorder);
-  const expeditions = startSegmentation(db, recorder, privacy.getSettings);
+  startAiCitationLinks(pageRouter, recorder);
+  const expeditions = startSegmentation(pageRouter, db, recorder, privacy.getSettings);
   startHistoryImport(expeditions, privacy);
-  privacy.start(recorder);
-  startCorrections(db, recorder, privacy);
-  startThreadCorrections(db);
-  startPageSummary(db, recorder, privacy.getSettings);
-  startJobs(db, privacy.ready, privacy.getSettings);
+  privacy.start(pageRouter, recorder);
+  startCorrections(pageRouter, db, recorder, privacy);
+  startThreadCorrections(pageRouter, db);
+  startPageSummary(pageRouter, db, recorder, privacy.getSettings);
+  startJobs(pageRouter, db, privacy.ready, privacy.getSettings);
   startVaultSync(db);
-  const search = startSearch(db);
-  startAsk(db, privacy.ready, privacy.getSettings, search.rank);
-  startDigests(db, privacy.ready, privacy.getSettings);
-  startReview(db, privacy.ready, privacy.getSettings);
+  const search = startSearch(pageRouter, db);
+  startAsk(pageRouter, db, privacy.ready, privacy.getSettings, search.rank);
+  startDigests(pageRouter, db, privacy.ready, privacy.getSettings);
+  startReview(pageRouter, db, privacy.ready, privacy.getSettings);
   // The toolbar badge counts field notes nobody has viewed yet. No pop-ups.
   watchUnseenNotes(db, (count) => {
     unseenNotes = count;
