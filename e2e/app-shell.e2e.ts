@@ -151,8 +151,16 @@ test('the top bar stays pinned when content scrolls and one attention banner sit
     await expect(banner).toHaveCount(1);
     await expect(banner.getByRole('link', { name: 'Details in Diagnostics' })).toHaveAttribute('href', '/settings.html#diagnostics');
     const heading = page.getByRole('heading', { level: 1, name: title, exact: true });
-    expect((await banner.boundingBox())!.y).toBeGreaterThanOrEqual((await nav.boundingBox())!.height);
-    expect((await heading.boundingBox())!.y).toBeGreaterThan((await banner.boundingBox())!.y);
+    let position: number | undefined;
+    await expect(async () => {
+      const [navBox, bannerBox, headingBox] = await Promise.all([nav.boundingBox(), banner.boundingBox(), heading.boundingBox()]);
+      expect(navBox, 'navigation layout').not.toBeNull();
+      expect(bannerBox, 'banner layout').not.toBeNull();
+      expect(headingBox, 'heading layout').not.toBeNull();
+      expect(bannerBox!.y).toBeGreaterThanOrEqual(navBox!.height);
+      expect(headingBox!.y).toBeGreaterThan(bannerBox!.y);
+      position = navBox!.y;
+    }).toPass();
 
     // Force overflow even on pages whose controls and content fit in the viewport.
     const main = page.getByRole('main');
@@ -161,11 +169,15 @@ test('the top bar stays pinned when content scrolls and one attention banner sit
       extra.style.minHeight = '150vh';
       element.append(extra);
     });
-    const position = (await nav.boundingBox())!.y;
     await heading.hover();
     await page.mouse.wheel(0, 400);
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(0);
-    expect((await nav.boundingBox())!.y).toBe(position);
+    await expect(async () => {
+      const [headingBox, navBox] = await Promise.all([heading.boundingBox(), nav.boundingBox()]);
+      expect(headingBox, 'scrolled heading layout').not.toBeNull();
+      expect(navBox, 'pinned navigation layout').not.toBeNull();
+      expect(headingBox!.y).toBeLessThan(0);
+      expect(navBox!.y).toBe(position);
+    }).toPass();
     await page.close();
   }
 });

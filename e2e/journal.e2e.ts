@@ -120,24 +120,34 @@ for (const width of [1280, 360]) {
     await journal.setViewportSize({ width, height: 900 });
     const cards = journal.locator('article');
     await expect(cards).toHaveCount(3);
-    await expect(journal.getByText(`Same topic as ${long}?`).first()).toBeVisible();
     const surfaces = journal.locator('article > *');
-    const bottoms = await surfaces.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().bottom)));
-    const tops = await surfaces.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)));
-    if (width > 1000) expect(new Set(bottoms).size).toBe(1);
-    else for (let i = 1; i < 3; i += 1) expect(tops[i]! - bottoms[i - 1]!).toBe(tops[1]! - bottoms[0]!);
     const row = journal.getByRole('group', { name: `Same topic as ${long}?` });
-    const text = await row.getByText(`Same topic as ${long}?`).first().boundingBox();
-    const merge = await row.getByRole('button', { name: `Merge: Same topic as ${long}?` }).boundingBox();
-    const dismiss = await row.getByRole('button', { name: `Dismiss: Same topic as ${long}?` }).boundingBox();
-    const box = await row.boundingBox();
-    for (const target of [merge, dismiss]) {
-      expect(target).not.toBeNull();
-      expect(target!.x + target!.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
-      const apart = target!.y >= text!.y + text!.height - 1 || target!.x >= text!.x + text!.width - 1;
-      expect(apart).toBe(true);
-    }
-    expect(await row.getByText(`Same topic as ${long}?`).first().evaluate((node) => node.scrollHeight <= node.clientHeight * 2.2)).toBe(true);
+    const label = row.getByText(`Same topic as ${long}?`).first();
+    await expect(async () => {
+      const bounds = await surfaces.evaluateAll((nodes) => nodes.map((node) => {
+        const { top, bottom } = node.getBoundingClientRect();
+        return { top: Math.round(top), bottom: Math.round(bottom) };
+      }));
+      expect(bounds).toHaveLength(3);
+      if (width > 1000) expect(new Set(bounds.map(({ bottom }) => bottom)).size).toBe(1);
+      else expect(bounds[2]!.top - bounds[1]!.bottom).toBe(bounds[1]!.top - bounds[0]!.bottom);
+
+      const [text, merge, dismiss, box] = await Promise.all([
+        label.boundingBox(),
+        row.getByRole('button', { name: `Merge: Same topic as ${long}?` }).boundingBox(),
+        row.getByRole('button', { name: `Dismiss: Same topic as ${long}?` }).boundingBox(),
+        row.boundingBox(),
+      ]);
+      expect(text, 'suggestion label layout').not.toBeNull();
+      expect(box, 'suggestion row layout').not.toBeNull();
+      for (const target of [merge, dismiss]) {
+        expect(target).not.toBeNull();
+        expect(target!.x + target!.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
+        const apart = target!.y >= text!.y + text!.height - 1 || target!.x >= text!.x + text!.width - 1;
+        expect(apart).toBe(true);
+      }
+      expect(await label.evaluate((node) => node.scrollHeight <= node.clientHeight * 2.2)).toBe(true);
+    }).toPass();
     for (const colorScheme of ['light', 'dark'] as const) {
       await journal.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await journal.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, `suggestion-rows-${width}-${colorScheme}.png`) : info.outputPath(`rows-${width}-${colorScheme}.png`) });
@@ -189,7 +199,11 @@ test('Journal hover and keyboard focus highlight one surface per card', async ({
       const restingPaint = await paint();
       await card.getByRole('heading', { level: 4 }).hover();
       await expect.poll(paint).not.toEqual(restingPaint);
-      expect(await surface.boundingBox()).toEqual(await card.boundingBox());
+      await expect(async () => {
+        const [surfaceBox, cardBox] = await Promise.all([surface.boundingBox(), card.boundingBox()]);
+        expect(cardBox, 'card layout').not.toBeNull();
+        expect(surfaceBox).toEqual(cardBox);
+      }).toPass();
       await screenshot(state);
     }
     await journalHeading.hover();
@@ -365,7 +379,12 @@ test('an Expedition shows questions, skipped branches, and Page details with a r
   await expect(search).toBeVisible();
   await expect(article.getByText('Replicas use tombstones.')).toBeVisible();
   await expect(skipped).toBeVisible();
-  expect((await article.boundingBox())!.x).toBeGreaterThan((await search.boundingBox())!.x);
+  await expect(async () => {
+    const [articleBox, searchBox] = await Promise.all([article.boundingBox(), search.boundingBox()]);
+    expect(articleBox, 'article layout').not.toBeNull();
+    expect(searchBox, 'search layout').not.toBeNull();
+    expect(articleBox!.x).toBeGreaterThan(searchBox!.x);
+  }).toPass();
   const edges = page.locator('.react-flow__edge-path');
   await expect(edges).toHaveCount(2);
   await expect.poll(() => edges.evaluateAll((paths) => paths.map((path) => getComputedStyle(path).strokeDasharray)))
