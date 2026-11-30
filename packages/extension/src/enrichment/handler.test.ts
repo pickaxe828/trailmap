@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Visit } from '@trailmap/shared';
 import { createCorrections } from '../corrections/corrections';
 import { openTrailmapDb } from '../db/db';
-import type { ModelRequester } from '../wrapup/handlers';
+import type { ModelRequester } from '../llm/guarded-model-call';
 import { enrichPage } from './handler';
 
 test('Page enrichment audits the parent and root, and cannot commit after their Forget', async () => {
@@ -25,7 +25,7 @@ test('Page enrichment audits the parent and root, and cannot commit after their 
     const request: ModelRequester = async (_db, payload, guard) => {
       expect(await guard.allow()).toBe(true);
       expect(JSON.parse(payload.input)).toMatchObject({ parentTitle: 'parent', drivingQuestion: 'Research root' });
-      expect(guard.visitIds).toEqual(['article', 'parent', 'root']);
+      expect(guard.sources.visitIds).toEqual(['article', 'parent', 'root']);
       await createCorrections({ db, now: () => 10, newId: () => 'forget' }).forgetSite('parent.test');
       return { output: { summary: 'parent actually says…', takeaways: ['One', 'Two'], answers_question: 'Question?',
         page_kind: 'article', concepts: [], relations: [] } };
@@ -55,7 +55,7 @@ test('a PDF Page reaches the model only through the guard, with its URL in the d
     const sent: { input: unknown; canonicalUrls: readonly string[] | undefined }[] = [];
     const request: ModelRequester = async (_db, payload, guard) => {
       if (!await guard.allow()) throw new Error('refused');
-      sent.push({ input: JSON.parse(payload.input), canonicalUrls: guard.canonicalUrls });
+      sent.push({ input: JSON.parse(payload.input), canonicalUrls: guard.sources.canonicalUrls });
       return { output: { summary: 'An LSM tree buffers writes.', takeaways: ['One', 'Two'], answers_question: 'Question?',
         page_kind: 'paper', concepts: [], relations: [] } };
     };

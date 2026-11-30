@@ -3,6 +3,7 @@ import { conceptNameKey, type ConceptEvidence } from '../concepts/evidence';
 import type { TrailmapDb } from '../db/db';
 
 export const SNIPPET_CHARS = 240;
+export const evidenceSnippetTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.expeditions, db.notes, db.visits, db.pages, db.highlights];
 
 /** Where a snippet came from, for the line under it. */
 export type SnippetSource = {
@@ -47,7 +48,7 @@ const cap = (text: string, max = SNIPPET_CHARS) => text.length > max ? `${text.s
 /**
  * One piece of evidence still on screen for a Concept: the user's own notes first, then a highlight, then the sentence on a Page
  * that names it (or the Page's summary). Only evidence the user can still see counts: the Visit and Page exist, the Visit was not
- * a private page and its Expedition is not an errand. Call inside a read transaction over `reviewTables`.
+ * a private page and its Expedition is not an errand. Uses `evidenceSnippetTables`.
  */
 export async function readEvidenceSnippet(db: TrailmapDb, conceptId: string): Promise<Snippet | undefined> {
   const concept = await db.concepts.get(conceptId);

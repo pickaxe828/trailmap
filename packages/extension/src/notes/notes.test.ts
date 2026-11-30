@@ -12,7 +12,8 @@ import { updateLivingNote } from '../threads/living-note';
 import { newThread, refreshThread } from '../threads/model';
 import { readNotesSources } from '../privacy/my-notes-source';
 import { NOTES_DEBOUNCE_MS } from './enqueue';
-import { enrichNotes, type NotesRequester } from './handler';
+import type { ModelRequester } from '../llm/guarded-model-call';
+import { enrichNotes } from './handler';
 import { buildNotesInput } from './input';
 
 let db: TrailmapDb;
@@ -41,9 +42,9 @@ const answer = { concepts: [
 
 type Call = { task: string; input: string; expeditionId?: string; visitIds?: string[] };
 function queue(calls: Call[] = [], settings: () => typeof on & { useMyNotes?: boolean } = () => on, output: unknown = answer) {
-  const request: NotesRequester = async (_db, payload, guard) => {
+  const request: ModelRequester = async (_db, payload, guard) => {
     if (!await guard.allow()) throw new Error('not allowed');
-    calls.push({ task: payload.task, input: payload.input, expeditionId: guard.expeditionId, visitIds: guard.visitIds });
+    calls.push({ task: payload.task, input: payload.input, expeditionId: guard.sources.expeditionId, visitIds: guard.sources.visitIds });
     return { output };
   };
   return new JobQueue(db, () => now, { ...discardJobs, notes_enrichment: enrichNotes(db, settings, embedder, { request, now: () => now }) },

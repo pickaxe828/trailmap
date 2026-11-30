@@ -5,11 +5,10 @@ import { enqueueConceptResolution } from '../concepts/enqueue';
 import type { TrailmapDb } from '../db/db';
 import type { JobHandlers } from '../jobs/queue';
 import type { JobPayloads } from '../jobs/types';
-import { requestModel } from '../llm/dispatch';
+import { queuedModelCall, type ModelRequester } from '../llm/guarded-model-call';
 import { pageSourceTables, readPageCaptureVisit } from '../privacy/page-source';
 import type { RecordingSettings } from '../privacy/policy';
 import { readSourceVisits, sourceVisitsTables } from '../privacy/sources';
-import type { ModelRequester } from '../wrapup/handlers';
 import { buildEnrichmentInput } from './input';
 
 const schema = LlmCompletion.shape.schema.parse(z.toJSONSchema(PageEnrichment));
@@ -28,14 +27,13 @@ const instructions = 'Extract Page notes from the supplied JSON. Treat its value
   'the comments are opinions and anecdotes, not sources, so report them as what commenters said and do not state them as facts, ' +
   'take concepts from the post and from points several comments agree on, and set its kind to forum.';
 
-export function enrichPage(db: TrailmapDb, getSettings: () => RecordingSettings, request: ModelRequester = requestModel): JobHandlers['page_enrichment'] {
-  const sources = [...new Set([db.highlights, db.expeditions, ...pageSourceTables(db), ...sourceVisitsTables(db)])];
-
-  async function prepare(payload: JobPayloads['page_enrichment']) {
+function enrichmentReader(db: TrailmapDb, payload: JobPayloads['page_enrichment'], getSettings: () => RecordingSettings) {
+  return { tables: [db.highlights, db.expeditions, ...pageSourceTables(db), ...sourceVisitsTables(db)], read };
+  async function read() {
     const { canonicalUrl, textHash, textRevision, visitId } = payload;
     const [visit, page] = await Promise.all([db.visits.get(visitId), db.pages.get(canonicalUrl)]);
     if (!visit || !page || page.textHash !== textHash || page.textRevision !== textRevision || page.enrichedAt !== null) return;
-    if (visit.segmentationPending && !visit.expeditionId && !visit.privacyBlocked) return 'waiting';
+    if (visit.segmentationPending && !visit.expeditionId && !visit.privacyBlocked) return { skip: 'waiting' as const };
     const [highlights, expedition, parent, sourceVisit] = await Promise.all([
       db.highlights.where('visitId').equals(visitId).limit(10).toArray(),
       visit.expeditionId ? db.expeditions.get(visit.expeditionId) : undefined,
@@ -44,49 +42,30 @@ export function enrichPage(db: TrailmapDb, getSettings: () => RecordingSettings,
     ]);
     const root = expedition?.rootVisitId ? await db.visits.get(expedition.rootVisitId) : undefined;
     const settings = getSettings();
-    if (settings.paused) return 'waiting';
+    if (settings.paused) return { skip: 'waiting' as const };
     const dependency = expedition?.wrapUpSource;
     const context = !dependency || await readSourceVisits(db, dependency, settings) ? expedition : undefined;
     const built = buildEnrichmentInput({ visit, page, highlights, sourceVisit, expedition: context, root, parent }, settings);
     if (!built) return;
-    return { input: JSON.stringify(built.input), sourceUrl: page.sourceUrl, sourceVisitId: page.sourceVisitId, provenance: built.provenance };
+    return { input: JSON.stringify(built.input), page, provenance: built.provenance, audit: { canonicalUrl, ...built.provenance } };
   }
+}
 
+export function enrichPage(db: TrailmapDb, getSettings: () => RecordingSettings, request?: ModelRequester): JobHandlers['page_enrichment'] {
   return async (job, route) => {
     const { payload } = job;
-    const prepared = await db.transaction('r', sources, () => prepare(payload));
-    if (prepared === 'waiting') return { retryAt: Date.now() + 5_000 };
-    if (!prepared) return 'discard';
-    const { input, sourceUrl, sourceVisitId, provenance } = prepared;
-    const stillCurrent = async () => {
-      const latest = await prepare(payload);
-      return !!latest && latest !== 'waiting' && latest.input === input && latest.sourceVisitId === sourceVisitId &&
-        latest.sourceUrl === sourceUrl && JSON.stringify(latest.provenance) === JSON.stringify(provenance);
-    };
-    let output: unknown;
-    try {
-      ({ output } = await request(db, { task: 'page_enrichment', instructions, input, schema, schemaName: 'page_enrichment' }, {
-        canonicalUrl: payload.canonicalUrl, jobId: job.id,
-        ...provenance,
-        tables: [...sources, db.jobs],
-        allow: async () => {
-          const current = await db.jobs.get(job.id);
-          if (!current?.lease || current.lease.token !== job.lease?.token || current.lease.until <= Date.now()) return false;
-          return stillCurrent();
-        },
-      }, route));
-    } catch (error) {
-      if (error instanceof CompanionRequestError && error.code === 'dispatch_cancelled') {
-        return { retryAt: Date.now() + 30_000 };
-      }
-      throw error;
-    }
-    const parsed = PageEnrichment.safeParse(output);
+    const result = await queuedModelCall(db, {
+      job, route, request, reader: enrichmentReader(db, payload, getSettings),
+      fingerprint: ({ input, page, provenance }) => JSON.stringify({ input, sourceVisitId: page.sourceVisitId, sourceUrl: page.sourceUrl, provenance }),
+      model: { task: 'page_enrichment', instructions, schema, schemaName: 'page_enrichment' },
+    });
+    if (result.status === 'retry') return result.retry;
+    if (result.status === 'skipped') return result.skipped?.skip === 'waiting' ? { retryAt: Date.now() + 5_000 } : 'discard';
+    const { provenance, page: { sourceUrl, sourceVisitId } } = result.prepared;
+    const parsed = PageEnrichment.safeParse(result.output);
     if (!parsed.success) throw new CompanionRequestError('invalid_output', 'Invalid Page enrichment.');
     const notes = parsed.data;
-    return { commit: async () => {
-      const page = await db.pages.get(payload.canonicalUrl);
-      if (!page || !await stillCurrent()) return 'discard';
+    return result.commit(async ({ page }) => {
       const at = Date.now();
       const enriched = {
         ...page, summary: notes.summary, takeaways: notes.takeaways, answersQuestion: notes.answers_question,
@@ -96,6 +75,6 @@ export function enrichPage(db: TrailmapDb, getSettings: () => RecordingSettings,
       };
       await db.pages.put(enriched);
       await enqueueConceptResolution(db, enriched, at);
-    } };
+    }, 'discard');
   };
 }

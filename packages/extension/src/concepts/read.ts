@@ -2,7 +2,10 @@ import { ConceptRelationType } from '@trailmap/shared';
 import type { TrailmapDb } from '../db/db';
 import type { ConceptEvidencePage } from './evidence';
 import { summarizeStrength } from './strength';
-import { loadStrengthContext } from './strength-read';
+import { loadStrengthContext, strengthTables } from './strength-read';
+
+export const conceptEvidenceTables = (db: TrailmapDb) => [db.conceptEvidence, db.pages, db.visits];
+export const visibleConceptTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.dismissedConcepts, ...strengthTables(db)];
 
 /** Where did I learn this? One result per canonical Page, preserving the evidence Visits and their roles. */
 export async function readConceptEvidence(db: TrailmapDb, conceptId: string): Promise<ConceptEvidencePage[]> {
@@ -11,7 +14,7 @@ export async function readConceptEvidence(db: TrailmapDb, conceptId: string): Pr
 
 /** Fetch evidence in batches when projecting more than one Concept, without a query per note. */
 export function readConceptEvidenceBatch(db: TrailmapDb, conceptIds: string[]): Promise<Map<string, ConceptEvidencePage[]>> {
-  return db.transaction('r', db.conceptEvidence, db.pages, db.visits, async () => {
+  return db.transaction('r', conceptEvidenceTables(db), async () => {
     const rows = await db.conceptEvidence.where('conceptId').anyOf(conceptIds).sortBy('startedAt');
     const urls = [...new Set(rows.map((row) => row.canonicalUrl))];
     const ids = [...new Set(rows.map((row) => row.visitId))];
@@ -43,7 +46,7 @@ export function readConceptEvidenceBatch(db: TrailmapDb, conceptIds: string[]): 
 
 /** PLAN §4.5: a concept is visible when it is learned or studied and the user has not said they did not learn it. */
 export function readVisibleConcepts(db: TrailmapDb) {
-  return db.transaction('r', [db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts], async () => {
+  return db.transaction('r', visibleConceptTables(db), async () => {
     const rows = await db.conceptEvidence.toArray();
     const context = await loadStrengthContext(db, rows);
     const dismissals = new Map((await db.dismissedConcepts.toArray()).map((row) => [row.conceptId, row]));
@@ -59,7 +62,7 @@ export function readVisibleConcepts(db: TrailmapDb) {
 
 /** Atlas-ready projection. Bridge edges start at a Visit ID, semantic edges at a Concept ID. */
 export function readVisibleConceptGraph(db: TrailmapDb) {
-  return db.transaction('r', [db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts, db.edges], async () => {
+  return db.transaction('r', [...visibleConceptTables(db), db.edges], async () => {
     const concepts = await readVisibleConcepts(db);
     const visible = new Set(concepts.map((c) => c.id));
     const edges = await db.edges.where('to').anyOf([...visible]).filter((edge) => edge.evidence.length > 0 &&

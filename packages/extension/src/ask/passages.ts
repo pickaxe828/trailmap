@@ -22,9 +22,17 @@ export type AskPassage = { ref: string; kind: 'page' | 'field notes' | 'my notes
 type Found = Omit<AskPassage, 'ref'> & SourceProvenance;
 export type AskInput = { input: string; passages: AskPassage[]; visitIds: string[]; canonicalUrls: string[]; expeditionIds: string[] };
 
-/** Every table `readAskInput` reads: list them all in the transaction and in the model request's guard. */
-export const askTables = (db: TrailmapDb) => [...new Set([db.expeditions, ...atlasTables(db), ...pageSourceTables(db),
-  ...fieldNotesSourceTables(db), ...myNotesSourceTables(db), ...conceptSourceTables(db)])];
+export function askReader(db: TrailmapDb, question: string, rankedIds: readonly string[], getSettings: () => RecordingSettings) {
+  return {
+    tables: [db.expeditions, ...atlasTables(db), ...pageSourceTables(db), ...fieldNotesSourceTables(db), ...myNotesSourceTables(db), ...conceptSourceTables(db)],
+    read: async () => {
+      const found = await readAskInput(db, question, rankedIds, getSettings());
+      if (!found) return;
+      const { visitIds, canonicalUrls, expeditionIds } = found;
+      return { ...found, audit: { visitIds, canonicalUrls, expeditionIds } };
+    },
+  };
+}
 
 const stem = (word: string) => word.replace(/(ing|ed|es|s)$/, '');
 export function significantTerms(question: string): string[] {

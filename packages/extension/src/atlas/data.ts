@@ -3,7 +3,7 @@ import { edgeSupport, withEdgeSupport } from '../concepts/edges';
 import { notesEdgeSupport, summarizeConcept, type ConceptEvidence } from '../concepts/evidence';
 import { readConceptEvidence } from '../concepts/read';
 import { summarizeStrength, type EvidenceStrength } from '../concepts/strength';
-import { loadStrengthContext } from '../concepts/strength-read';
+import { loadStrengthContext, strengthTables } from '../concepts/strength-read';
 import type { TrailmapDb } from '../db/db';
 
 async function expeditionsByVisit(db: TrailmapDb, visits: Visit[]): Promise<Map<string, Expedition>> {
@@ -16,7 +16,7 @@ function isAtlasVisit(visit: Visit, expeditions: ReadonlyMap<string, Expedition>
   return !visit.privacyBlocked && (!visit.expeditionId || expeditions.get(visit.expeditionId)?.kind !== 'errand');
 }
 
-export const atlasTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts, db.edges, db.expeditions, db.threads];
+export const atlasTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.dismissedConcepts, db.edges, db.expeditions, db.threads, ...strengthTables(db)];
 
 /**
  * `concepts` are what the user learned or studied; `seen` only glimpsed, shown when asked; `dismissed` is hidden by

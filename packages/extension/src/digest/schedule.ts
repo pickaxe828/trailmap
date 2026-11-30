@@ -1,7 +1,8 @@
 import type { TrailmapDb } from '../db/db';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import type { RecordingSettings } from '../privacy/policy';
-import { digestTables, readDigestInput } from './input';
+import { readSnapshot } from '../llm/guarded-model-call';
+import { digestReader } from './input';
 import type { DigestReply } from './messages';
 import { catchUpWeek, lastSevenDays, localDateKey, type WeekRange } from './week';
 
@@ -40,7 +41,7 @@ export async function requestRecentDigest(db: TrailmapDb, getSettings: () => Rec
   if (settings.paused) return { status: 'paused' };
   const at = now();
   const range = lastSevenDays(at);
-  if (!await db.transaction('r', digestTables(db), () => readDigestInput(db, range, settings))) return { status: 'nothing' };
+  if (!await readSnapshot(db, digestReader(db, range, () => settings))) return { status: 'nothing' };
   // The id is the day, so asking again the same day replaces that digest; the key is the moment, so every ask is a new job.
   const id = `recent-${localDateKey(at, zone())}`;
   await enqueueJob(db, { kind: 'weekly_digest', key: `${id}@${at}`, priority: JOB_PRIORITY.digest, payload: { id, kind: 'recent', ...range } }, at);

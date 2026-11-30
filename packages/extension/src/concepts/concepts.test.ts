@@ -135,7 +135,7 @@ test('a merge verdict audits the Visits behind the enrichment of both Concepts',
   const ids: string[][] = [];
   await queue(async (_db, _request, guard) => {
     expect(await guard.allow()).toBe(true);
-    ids.push(guard.visitIds?.slice().sort() ?? []);
+    ids.push(guard.sources.visitIds?.slice().sort() ?? []);
     return { output: { verdicts: [{ id: 'p1', verdict: 'related' }] } };
   }).runNext();
   expect(ids).toEqual([['a', 'b', 'parent']]);
@@ -192,7 +192,7 @@ test('Forget fences a leased verdict and purges its multi-Visit audit, even when
     expect(await guard.allow()).toBe(true);
     await modelDb.sentToModel.add({ id: 'verdict', task: request.task, at: now, provider: 'test', model: 'test',
       instructions: request.instructions, input: [{ role: 'user', content: request.input }],
-      visitIds: guard.visitIds, canonicalUrls: guard.canonicalUrls });
+      visitIds: guard.sources.visitIds, canonicalUrls: guard.sources.canonicalUrls });
     dispatched.resolve();
     await finish.promise;
     return { output: { verdicts: [{ id: 'p1', verdict: 'same' }] } };
