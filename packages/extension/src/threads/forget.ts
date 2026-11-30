@@ -15,7 +15,7 @@ export async function readForgottenThreads(db: TrailmapDb,
 }
 
 export const threadForgetRule: ForgetRule = {
-  tables: (db) => [db.expeditions, db.threads, db.threadMatchRuns, db.notes, db.jobs],
+  tables: (db) => [db.expeditions, db.threads, db.threadMatchRuns, db.jobs],
   async apply(db, { expeditions, threads, removedNodeIds }, { now, counts }) {
     const { invalidSignatureIds, affectedIds: threadIds } = threads;
     // Read the repaired Expeditions: a match may only be queued if field notes survived.
@@ -31,7 +31,6 @@ export const threadForgetRule: ForgetRule = {
     for (const id of threadIds) {
       await refreshThread(db, id, now(), true);
       if (await db.threads.get(id)) survivingThreads.add(id);
-      else await db.notes.where('nodeId').equals(id).delete();
     }
     for (const session of sessions) {
       if (!session?.fieldNotes || !session.threadId || !survivingThreads.has(session.threadId)) continue;

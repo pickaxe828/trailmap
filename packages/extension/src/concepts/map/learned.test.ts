@@ -53,7 +53,7 @@ test('My notes on a Visit bring an existing central concept onto the concept map
   expect((await readConceptMap(db)).seen).toMatchObject([{ id: 'taa', strength: 'seen' }]);
 
   const corrections = createCorrections({ db, now: () => 30_000, newId: () => crypto.randomUUID() });
-  expect(await corrections.note('a', 'I want to remember this explanation.')).toBe(true);
+  expect(await corrections.editMyNotes('e1', 'I want to remember this explanation.', { sessionId: 's', visitId: 'a' })).toBe(true);
   expect((await readConceptMap(db)).concepts).toMatchObject([{ id: 'taa', strength: 'studied' }]);
 });
 

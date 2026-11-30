@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import type { Expedition, Note, Visit } from '@trailmap/shared';
+import type { Expedition, Visit } from '@trailmap/shared';
 import { readConceptMap, readConceptMapEvidence } from '../concepts/map/data';
 import { forgetCascade } from '../corrections/forget';
 import { createCorrections } from '../corrections/corrections';
@@ -10,7 +10,7 @@ import { discardJobs } from '../jobs/testing';
 import { describeExpedition } from '../threads/match';
 import { updateLivingNote } from '../threads/living-note';
 import { newThread, refreshThread } from '../threads/model';
-import { readNotesSources } from '../privacy/my-notes-source';
+import { readMyNotes } from '../privacy/my-notes-source';
 import { NOTES_DEBOUNCE_MS } from './enqueue';
 import type { ModelRequester } from '../llm/guarded-model-call';
 import { enrichNotes } from './handler';
@@ -30,15 +30,13 @@ const visit = (id: string, host: string, extra: Partial<Visit> = {}): Visit => (
   id, url: `https://${host}/${id}`, canonicalUrl: `https://${host}/${id}`, title: id, tabId: 1, parentVisitId: null, transition: 'link',
   startedAt: 20, activeMs: 70_000, scrollDepth: 0.8, engagement: 'read', expeditionId: 'e1', ...extra,
 });
-const note = (nodeId: string, text: string): Note => ({ id: `note-${nodeId}`, nodeId, text, at: 5 });
 
 const embedder: Embedder = { embed: async (texts) => texts.map((text) => Float32Array.from(
   text.startsWith('Tombstone') ? [1, 0, 0] : text.startsWith('Causal') ? [0, 1, 0] : [0, 0, 1])) };
 const answer = { concepts: [
   { name: 'Tombstone', kind: 'concept', gloss: 'A marker for a deleted item', note: 'n0' },
-  { name: 'Causal order', kind: 'concept', gloss: 'Order from happens-before', note: 'n1' },
   { name: 'Ghost', kind: 'concept', gloss: 'Cites a note that was never sent', note: 'n9' },
-], relations: [{ from: 'Tombstone', to: 'Causal order', type: 'related_to' }] };
+], relations: [] };
 
 type Call = { task: string; input: string; expeditionId?: string; visitIds?: string[] };
 function queue(calls: Call[] = [], settings: () => typeof on & { useMyNotes?: boolean } = () => on, output: unknown = answer) {
@@ -48,7 +46,7 @@ function queue(calls: Call[] = [], settings: () => typeof on & { useMyNotes?: bo
     return { output };
   };
   return new JobQueue(db, () => now, { ...discardJobs, notes_enrichment: enrichNotes(db, settings, embedder, { request, now: () => now }) },
-    [db.expeditions, db.visits, db.queries, db.notes, db.concepts, db.conceptEvidence, db.edges]);
+    [db.expeditions, db.visits, db.queries, db.concepts, db.conceptEvidence, db.edges]);
 }
 const drain = async (q: JobQueue) => { while (await q.runNext()) { /* drain */ } };
 const corrections = () => createCorrections({ db, now: () => now, newId: () => crypto.randomUUID() });
@@ -58,22 +56,19 @@ async function seed(extra: Partial<Expedition> = {}) {
   await db.visits.bulkPut([visit('v1', 'learn.test'), visit('v2', 'blog.test', { startedAt: 30 }), visit('v3', 'bank.test', { startedAt: 40, privacyBlocked: true })]);
 }
 
-test('the model input holds only the user’s own notes; the setting and a pause switch it off; private stops never leave', async () => {
+test('the model input holds only the Expedition’s My notes; the setting and a pause switch it off', async () => {
   await seed({ myNotes: 'Deletes need tombstones.' });
-  await db.notes.bulkPut([note('v2', 'Causal order matters.'), note('v3', 'secret bank thing')]);
-  const sources = (await readNotesSources(db, 'e1'))!;
-  const built = buildNotesInput(sources, on)!;
-  expect(JSON.parse(built.input)).toEqual({ notes: [{ ref: 'n0', text: 'Deletes need tombstones.' }, { ref: 'n1', text: 'Causal order matters.' }] });
-  expect([...built.anchors]).toEqual([['n0', 'e1'], ['n1', 'v2']]);
-  expect(built.provenance.visitIds).toEqual(['v2']);
-  expect(buildNotesInput(sources, { ...on, useMyNotes: false })).toBeUndefined();
-  expect(buildNotesInput(sources, { ...on, paused: true })).toBeUndefined();
-  expect(buildNotesInput(sources, { ...on, skippedHosts: ['blog.test'] })?.anchors.has('n1')).toBe(false);
+  const source = await readMyNotes(db, 'e1', on);
+  expect(JSON.parse(buildNotesInput(source!).input)).toEqual({ notes: [{ ref: 'n0', text: 'Deletes need tombstones.' }] });
+  expect(buildNotesInput(source!).provenance).toEqual({ visitIds: [], canonicalUrls: [], expeditionIds: ['e1'] });
+  expect(await readMyNotes(db, 'e1', { ...on, useMyNotes: false })).toBeUndefined();
+  expect(await readMyNotes(db, 'e1', { ...on, paused: true })).toBeUndefined();
+  // A private page of the Expedition is not part of My notes.
+  expect(await readMyNotes(db, 'e1', { ...on, skippedHosts: ['blog.test'] })).toBeDefined();
 });
 
 test('writing My notes queues one debounced pass; the concepts it finds are learned evidence that shows in the concept map at once', async () => {
   await seed();
-  await db.notes.put(note('v2', 'Causal order matters.'));
   await corrections().editMyNotes('e1', 'Deletes need tombstones.');
   now += 5_000;
   await corrections().editMyNotes('e1', 'Deletes need tombstones, kept until every replica saw them.');
@@ -86,16 +81,15 @@ test('writing My notes queues one debounced pass; the concepts it finds are lear
   now += NOTES_DEBOUNCE_MS;
   await drain(q);
   expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatchObject({ task: 'notes_enrichment', expeditionId: 'e1', visitIds: ['v2'] });
+  expect(calls[0]).toMatchObject({ task: 'notes_enrichment', expeditionId: 'e1', visitIds: [] });
   expect(calls[0]!.input).not.toContain('CRDTs'); // the title and question are not part of it
 
   const evidence = await db.conceptEvidence.toArray();
-  expect(evidence.map(({ name, role, visitId, expeditionId }) => [name, role, visitId, expeditionId]).sort()).toEqual([
-    ['Causal order', 'learned', 'v2', 'e1'], ['Tombstone', 'learned', 'e1', 'e1'],
+  expect(evidence.map(({ name, role, visitId, expeditionId }) => [name, role, visitId, expeditionId])).toEqual([
+    ['Tombstone', 'learned', 'e1', 'e1'],
   ]);
   const conceptMap = await readConceptMap(db);
-  expect(conceptMap.concepts.map(({ name, strength }) => [name, strength]).sort()).toEqual([['Causal order', 'learned'], ['Tombstone', 'learned']]);
-  expect(conceptMap.edges.map(({ type, evidence: support }) => [type, support])).toEqual([['related_to', ['notes:e1']]]);
+  expect(conceptMap.concepts.map(({ name, strength }) => [name, strength])).toEqual([['Tombstone', 'learned']]);
   const tombstone = conceptMap.concepts.find(({ name }) => name === 'Tombstone')!;
   expect(await readConceptMapEvidence(db, tombstone.id)).toMatchObject({ learned: true, expeditions: [{ id: 'e1' }] });
 });
@@ -126,12 +120,12 @@ test('with the setting off nothing is sent, and the audit log is not touched', a
   expect(await db.sentToModel.count()).toBe(0);
 });
 
-test('editing or clearing My notes replaces what they taught; stop notes stay input', async () => {
+test('editing or clearing My notes replaces what they taught', async () => {
   await seed();
   await corrections().editMyNotes('e1', 'Deletes need tombstones.');
   now += NOTES_DEBOUNCE_MS;
   await drain(queue());
-  expect(await db.concepts.count()).toBe(1); // n1 names no stop note, so its concept is dropped
+  expect(await db.concepts.count()).toBe(1); // 'Ghost' cites a note that was never sent, so its concept is dropped
   await corrections().editMyNotes('e1', '');
   expect(await db.conceptEvidence.count()).toBe(0);
   expect(await db.concepts.count()).toBe(0);
@@ -139,20 +133,14 @@ test('editing or clearing My notes replaces what they taught; stop notes stay in
   expect((await db.expeditions.get('e1'))!.myNotes).toBeUndefined();
 });
 
-test('Forget takes learned evidence along with the Expedition, or with the stop whose note taught it', async () => {
+test('forgetting a Visit keeps My notes and what they taught; forgetting the Expedition takes them and the audit rows that quoted them', async () => {
   await seed();
-  await db.notes.put(note('v2', 'Causal order matters.'));
   await corrections().editMyNotes('e1', 'Deletes need tombstones.');
   now += NOTES_DEBOUNCE_MS;
   await drain(queue());
-  // Forgetting the stop: its concept goes, My notes' concept stays, and the shared relation is rebuilt by a new pass.
   await forgetCascade(db, { kind: 'forget-visits', visitIds: ['v2'] }, { now: () => now, newId: () => crypto.randomUUID() });
   expect((await db.concepts.toArray()).map(({ name }) => name)).toEqual(['Tombstone']);
-  expect(await db.edges.count()).toBe(0);
-  expect(await db.notes.count()).toBe(0);
-  // My notes remain, so a new pass is queued to rebuild the relations without the forgotten note.
-  expect((await db.jobs.toArray()).map(({ kind }) => kind)).toEqual(['notes_enrichment']);
-  // Forgetting the Expedition removes the rest, and the audit rows that quoted it.
+  expect((await db.expeditions.get('e1'))?.myNotes).toBe('Deletes need tombstones.');
   await db.sentToModel.put({ id: 'a1', at: 1, task: 'notes_enrichment', expeditionId: 'e1', provider: 'p', model: 'm', instructions: 'i',
     input: [{ role: 'user', content: 'Deletes need tombstones.' }] });
   await forgetCascade(db, { kind: 'forget-expedition', expeditionId: 'e1' }, { now: () => now, newId: () => crypto.randomUUID() });

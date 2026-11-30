@@ -3,17 +3,14 @@ import type { ForgetRule } from '../corrections/forget-rule';
 import type { TrailmapDb } from '../db/db';
 import { enqueuePageEnrichment } from '../enrichment/enqueue';
 
-export async function readForgottenJobs(db: TrailmapDb, capture: ForgottenCapture, expeditions: { explicitIds: ReadonlySet<string>; affectedIds: ReadonlySet<string> }) {
+export async function readForgottenJobs(db: TrailmapDb, capture: ForgottenCapture, expeditions: { removedIds: ReadonlySet<string>; affectedIds: ReadonlySet<string> }) {
   const { visitIds, removedUrls, invalidatedUrls } = capture;
   const jobs = await db.jobs.filter(({ kind, payload, status }) => 'canonicalUrl' in payload
     ? removedUrls.has(payload.canonicalUrl) || invalidatedUrls.has(payload.canonicalUrl) || visitIds.has(payload.visitId)
-    : 'expeditionId' in payload && (expeditions.explicitIds.has(payload.expeditionId) ||
-      (expeditions.affectedIds.has(payload.expeditionId) && (kind === 'thread_match' || kind === 'notes_enrichment' ||
+    : 'expeditionId' in payload && (expeditions.removedIds.has(payload.expeditionId) ||
+      (expeditions.affectedIds.has(payload.expeditionId) && (kind === 'thread_match' ||
         (status === 'leased' && (kind === 'expedition_wrap_up' || kind === 'field_notes')))))).toArray();
-  return {
-    ids: jobs.map(({ id }) => id),
-    notesExpeditions: new Set(jobs.flatMap(({ kind, payload }) => kind === 'notes_enrichment' && 'expeditionId' in payload ? [payload.expeditionId] : [])),
-  };
+  return { ids: jobs.map(({ id }) => id) };
 }
 
 export const jobForgetRule: ForgetRule = {

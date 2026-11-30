@@ -92,7 +92,7 @@ export function readConceptMapEvidence(db: TrailmapDb, conceptId: string) {
     const evidence = await readConceptEvidence(db, conceptId);
     const expeditions = await expeditionsByVisit(db, evidence.flatMap(({ visits }) => visits.map(({ visit }) => visit)));
     const used = new Map<string, Expedition>();
-    // My notes and stop notes that taught this concept; their Expeditions are listed even with no evidence Page.
+    // My notes that taught this concept; their Expeditions are listed even with no evidence Page.
     const learnedRows = await db.conceptEvidence.where('conceptId').equals(conceptId).filter((row) => row.role === 'learned').toArray();
     const written = (await db.expeditions.bulkGet([...new Set(learnedRows.flatMap(({ expeditionId }) => expeditionId ? [expeditionId] : []))]))
       .filter((expedition) => !!expedition && expedition.kind !== 'non_learning');

@@ -23,41 +23,45 @@ const expedition = (id: string, extra: Partial<Expedition> = {}): Expedition => 
   startedAt: 100, endedAt: null, fieldNotes: null, userEdited: false, threadId: null, ...extra,
 });
 
-test('starring a Visit and noting it persist and are logged with before and after', async () => {
+test('starring a Visit and writing My notes persist; My notes saves are logged with lengths only', async () => {
   await db.expeditions.put(expedition('e1'));
   await db.visits.put(visit('a'));
   const c = corrections();
 
   await c.star('a', true);
-  await c.note('a', 'worth rereading');
-  await c.note('a', 'definitely rereading');
+  await c.editMyNotes('e1', 'worth rereading');
+  await c.editMyNotes('e1', 'definitely rereading');
 
   expect((await db.visits.get('a'))?.starred).toBe(true);
-  expect((await db.notes.where('nodeId').equals('a').toArray()).map((n) => n.text)).toEqual(['definitely rereading']);
+  expect((await db.expeditions.get('e1'))?.myNotes).toBe('definitely rereading');
   const log = await db.corrections.orderBy('at').toArray();
-  expect(log.map(({ kind, before, after }) => ({ kind, before, after }))).toEqual([
-    { kind: 'star', before: { starred: false }, after: { starred: true } },
-    { kind: 'note', before: { text: null }, after: { text: 'worth rereading' } },
-    { kind: 'note', before: { text: 'worth rereading' }, after: { text: 'definitely rereading' } },
-  ]);
+  expect(log.map(({ kind }) => kind)).toEqual(['star', 'my-notes', 'my-notes']);
+  expect(JSON.stringify(log)).not.toContain('rereading');
 
   await c.star('a', false);
   expect((await db.visits.get('a'))?.starred).toBeUndefined();
 });
 
-test('autosaves across worker wakeups give one Recent change that restores the original note', async () => {
+test('one editing session of My notes from a page gives one coalesced log row; a Visit switch cannot reuse it', async () => {
   await db.expeditions.put(expedition('e1'));
   await db.visits.put(visit('a'));
-  await corrections().note('a', 'Original thought');
-  const edit = { sessionId: 'one-edit' };
-  await corrections().note('a', 'New draft', edit);
-  await corrections().note('a', 'A better explanation', edit);
-  const changes = await readRecentChanges(db);
-  expect(changes.map(({ label }) => label)).toEqual(['Edited My notes', 'Edited My notes']);
-  const undo = createExpeditionsCorrections(options());
-  expect(await undo({ action: 'undo', correctionId: changes[0]!.id })).not.toBeNull();
-  expect((await db.notes.where('nodeId').equals('a').first())?.text).toBe('Original thought');
-  expect(await corrections().note('a', 'Late autosave', edit)).toBe(false);
+  const edit = { sessionId: 'one-edit', visitId: 'a' };
+  await corrections().editMyNotes('e1', 'New draft', edit);
+  await corrections().editMyNotes('e1', 'A better explanation', edit);
+  expect((await db.corrections.toArray()).filter(({ kind }) => kind === 'my-notes')).toHaveLength(1);
+  expect((await db.expeditions.get('e1'))?.myNotes).toBe('A better explanation');
+});
+
+test('saving My notes from a page marks that Visit read; blank text does not, and nothing lowers it', async () => {
+  await db.expeditions.put(expedition('e1'));
+  await db.visits.put(visit('a', { engagement: 'skimmed' }));
+  const edit = { sessionId: 's', visitId: 'a' };
+  await corrections().editMyNotes('e1', '   ', edit);
+  expect((await db.visits.get('a'))?.engagement).toBe('skimmed');
+  await corrections().editMyNotes('e1', 'Remember this', edit);
+  expect((await db.visits.get('a'))?.engagement).toBe('read');
+  await corrections().editMyNotes('e1', '', edit);
+  expect((await db.visits.get('a'))?.engagement).toBe('read');
 });
 
 test('renaming an Expedition marks it user-edited and logs the title change', async () => {
@@ -108,11 +112,10 @@ test('splitting at an Expedition root or an unassigned Visit changes nothing', a
   expect(await db.corrections.count()).toBe(0);
 });
 
-test('merging moves every Visit, Query and Note into the target, drops the source and logs it', async () => {
+test('merging moves every Visit and Query into the target, drops the source and logs it', async () => {
   await seedTrail();
   await db.expeditions.put(expedition('e2', { rootVisitId: 'x', startedAt: 50, endedAt: 900 }));
   await db.visits.put(visit('x', { expeditionId: 'e2', startedAt: 50, expeditionEmbedding: Int8Array.of(50, 50) }));
-  await db.notes.put({ id: 'n', nodeId: 'e2', text: 'about this trip', at: 1 });
 
   await corrections().merge('e1', 'e2');
 
@@ -120,7 +123,6 @@ test('merging moves every Visit, Query and Note into the target, drops the sourc
   expect((await db.visits.get('x'))?.expeditionId).toBe('e1');
   expect(await db.expeditions.get('e1')).toMatchObject({ title: 'CRDTs', startedAt: 50, rootVisitId: 'x', endedAt: null });
   expect((await db.expeditions.get('e1'))?.centroid).not.toBeNull();
-  expect((await db.notes.get('n'))?.nodeId).toBe('e1');
   expect((await db.corrections.toArray())[0]).toMatchObject({
     kind: 'merge', before: { visits: { x: 'e2' }, intoId: 'e1', fromId: 'e2' }, after: { visits: { x: 'e1' } },
   });

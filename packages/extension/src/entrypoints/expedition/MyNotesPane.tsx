@@ -7,7 +7,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { Expedition } from '@trailmap/shared';
 import { useState } from 'react';
 import { correct } from '../../corrections/client';
-import { MY_NOTES_LIMIT } from '../../corrections/messages';
+import { myNotesTooLong } from '../../corrections/messages';
 import { FieldNotesMarkdown } from '../../wrapup/FieldNotesMarkdown';
 
 /** The user's own words about this Expedition. Generated field notes never replace them. */
@@ -16,7 +16,7 @@ export function MyNotesPane({ expedition }: { expedition: Expedition }) {
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
-  const tooLong = (draft?.length ?? 0) > MY_NOTES_LIMIT;
+  const tooLong = myNotesTooLong(draft ?? '', myNotes);
 
   async function save() {
     if (draft === undefined || tooLong || saving) return;

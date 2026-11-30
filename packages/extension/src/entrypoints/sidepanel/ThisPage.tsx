@@ -1,11 +1,10 @@
-import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useCallback } from 'react';
 import { correct } from '../../corrections/client';
-import { MY_NOTES_LIMIT, PAGE_NOTE_LIMIT } from '../../corrections/messages';
+import { MY_NOTES_LIMIT } from '../../corrections/messages';
 import type { TrailmapDb } from '../../db/db';
 import { useLiveData } from '../../expeditions/data';
 import { expeditionHref } from '../../expeditions/links';
@@ -14,13 +13,12 @@ import { NoteEditor } from './NoteEditor';
 import { PageSummary } from './PageSummary';
 
 async function readCurrentPage(db: TrailmapDb, visitId: string) {
-  return db.transaction('r', db.visits, db.expeditions, db.pages, db.notes, async () => {
+  return db.transaction('r', db.visits, db.expeditions, db.pages, async () => {
     const visit = await db.visits.get(visitId);
     if (!visit || visit.privacyBlocked) return undefined;
     const expedition = visit.expeditionId ? await db.expeditions.get(visit.expeditionId) : undefined;
     const page = await db.pages.get(visit.canonicalUrl);
-    const note = await db.notes.where('nodeId').equals(visitId).first();
-    return { visit, expedition, page, text: note?.text ?? '' };
+    return { visit, expedition, page };
   });
 }
 
@@ -38,7 +36,7 @@ export function ThisPage({ visitId, aiModeWaiting }: { visitId: string | null; a
   );
 }
 
-function CurrentPage({ visit, expedition, page, text }: NonNullable<Awaited<ReturnType<typeof readCurrentPage>>>) {
+function CurrentPage({ visit, expedition, page }: NonNullable<Awaited<ReturnType<typeof readCurrentPage>>>) {
   const host = siteKey(visit.url);
   return (
     <>
@@ -53,16 +51,12 @@ function CurrentPage({ visit, expedition, page, text }: NonNullable<Awaited<Retu
           </Text>
         )}
       </VStack>
-      <NoteEditor label="My notes" stored={text} limit={PAGE_NOTE_LIMIT}
-        save={async (text, sessionId) => await correct('note', { nodeId: visit.id, text, sessionId }) === true} />
-      {expedition && (
-        <Collapsible key={expedition.id} trigger={<Text weight="semibold">My notes for this expedition</Text>} defaultIsOpen={false}>
-          <NoteEditor label="My notes Markdown" stored={expedition.myNotes ?? ''} limit={MY_NOTES_LIMIT}
-            save={async (text, sessionId) => await correct('my-notes', {
-              expeditionId: expedition.id, text, edit: { sessionId, visitId: visit.id },
-            }) === true} />
-        </Collapsible>
-      )}
+      {expedition ? (
+        <NoteEditor key={expedition.id} label="My notes" stored={expedition.myNotes ?? ''} limit={Math.max(MY_NOTES_LIMIT, expedition.myNotes?.length ?? 0)}
+          save={async (text, sessionId) => await correct('my-notes', {
+            expeditionId: expedition.id, text, edit: { sessionId, visitId: visit.id },
+          }) === true} />
+      ) : <Text type="supporting">My notes appear once this page is part of an Expedition.</Text>}
       {page?.summary && page.enrichedAt !== null && <PageSummary summary={page.summary} takeaways={page.takeaways} />}
     </>
   );

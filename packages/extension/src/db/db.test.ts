@@ -66,7 +66,7 @@ describe('database', () => {
     ]);
   });
 
-  test('upgrading a v7 database removes persisted session tokens without losing an unrelated store', async () => {
+  test('upgrading a v7 database removes persisted session tokens and keeps the user’s notes', async () => {
     const previous = new Dexie(dbName);
     previous.version(7).stores({ visits: 'id, canonicalUrl, tabId, parentVisitId, startedAt, expeditionId, [segmentationPending+startedAt]', notes: 'id, nodeId, at' });
     const stale = 'https://kagi.com/search?q=crdts&token=old-fixture-secret';
@@ -74,7 +74,8 @@ describe('database', () => {
     await previous.table('notes').add({ id: 'note', nodeId: visit.id, text: 'Keep this', at: 1 });
     previous.close();
     expect((await db.visits.get(visit.id))?.url).toBe('https://kagi.com/search?q=crdts');
-    expect((await db.notes.get('note'))?.text).toBe('Keep this');
+    // The old stop note is kept as My notes (here on a recovered Expedition, since its Visit had none).
+    expect((await db.expeditions.toArray()).map(({ myNotes }) => myNotes)).toEqual([expect.stringContaining('Keep this')]);
   });
 
   test('upgrade moves user-edited field notes into My notes and queues regenerated field notes', async () => {
@@ -130,7 +131,7 @@ describe('database', () => {
 
   test('has tables for domain entities, durable jobs, model dispatches and the correction log', () => {
     expect(db.tables.map((t) => t.name).sort()).toEqual([
-      'aiModeStats', 'conceptEvidence', 'conceptStars', 'concepts', 'corrections', 'digests', 'dismissedConcepts', 'edges', 'expeditions', 'highlights', 'jobs', 'modelHealth', 'notes', 'pages', 'queries', 'queueHolds', 'reviewCards', 'reviewLogs', 'sentToModel', 'threadMatchRuns', 'threads', 'visits',
+      'aiModeStats', 'conceptEvidence', 'conceptStars', 'concepts', 'corrections', 'digests', 'dismissedConcepts', 'edges', 'expeditions', 'highlights', 'jobs', 'modelHealth', 'pages', 'queries', 'queueHolds', 'reviewCards', 'reviewLogs', 'sentToModel', 'threadMatchRuns', 'threads', 'visits',
     ]);
   });
 });

@@ -47,10 +47,6 @@ async function seed() {
     { id: 'h1', visitId: 's', canonicalUrl: 'https://secret.example/s', text: SECRET, at: 1, source: 'selection' },
     { id: 'h2', visitId: 'a', canonicalUrl: 'https://a.example/a', text: 'keep me', at: 1, source: 'copy' },
   ]);
-  await db.notes.bulkPut([
-    { id: 'n1', nodeId: 's', text: SECRET, at: 1 }, { id: 'n2', nodeId: 'a', text: 'keep note', at: 1 },
-    { id: 'n3', nodeId: 'q-s', text: SECRET, at: 1 },
-  ]);
   await db.jobs.bulkPut([
     { id: 'j1', kind: 'page_enrichment', key: 'k1', priority: 0, createdAt: 1, status: 'pending', availableAt: 1, failures: 0,
       payload: { canonicalUrl: 'https://secret.example/s', textHash: 'h', visitId: 's' } },
@@ -72,9 +68,10 @@ async function seed() {
     { id: 'edge3', from: 'c1', to: 'c3', type: 'uses', weight: 1, evidence: ['s'] },
   ]);
   const c = corrections();
-  const edit = { sessionId: 'secret-stop-edit' };
-  await c.note('s', `${SECRET} draft`, edit);
-  await c.note('s', SECRET, edit); // the session's before and after both mention the secret
+  // My notes saved from the forgotten page: the Expedition keeps its notes, and the log keeps lengths only.
+  const edit = { sessionId: 'my-notes-edit', visitId: 's' };
+  await c.editMyNotes('e1', 'keep my notes', edit);
+  await c.editMyNotes('e1', 'keep my notes, edited', edit);
   await c.star('a', true);
 }
 
@@ -82,6 +79,25 @@ async function everything() {
   const rows = await Promise.all(db.tables.map((t) => t.toArray()));
   return JSON.stringify(rows);
 }
+
+test('forgetting the last Visit keeps My notes and learned evidence until the Expedition is forgotten', async () => {
+  const myNotes = 'What I learned is independent of this Visit.';
+  const stop = visit('last', 'secret.example', { title: SECRET });
+  await db.expeditions.put(expedition('e1', { myNotes, rootVisitId: stop.id, title: SECRET, fieldNotes: SECRET }));
+  await db.visits.put(stop);
+  await db.conceptEvidence.put({ id: 'learned', expeditionId: 'e1', visitId: 'e1', canonicalUrl: '', conceptId: 'c1',
+    role: 'learned', salience: 'central', name: 'Tombstone', kind: 'concept', gloss: 'Marker for a removed item', startedAt: 1, embedding: null });
+  await corrections().forgetPage(stop.canonicalUrl);
+  expect(await db.expeditions.get('e1')).toMatchObject({ myNotes, fieldNotes: null });
+  expect(await db.visits.count()).toBe(0);
+  expect(await db.conceptEvidence.get('learned')).toBeDefined();
+  expect(await everything()).not.toContain(SECRET);
+
+  await corrections().forgetExpedition('e1');
+  expect(await db.expeditions.get('e1')).toBeUndefined();
+  expect(await db.conceptEvidence.get('learned')).toBeUndefined();
+  expect(await everything()).not.toContain(myNotes);
+});
 
 test('each IndexedDB table has a Forget rule or is explicitly independent of captured sources', () => {
   const claimed = forgetTables(db).map(({ name }) => name);
@@ -111,7 +127,7 @@ test('delete everything clears the local database, without leaving Forget log ro
   expect((await Promise.all(db.tables.map((table) => table.count()))).every((count) => count === 0)).toBe(true);
 });
 
-test('forgetting a Page removes its Visits, Query, Highlights, Notes, jobs, audit rows and log entries everywhere', async () => {
+test('forgetting a Page removes its Visits, Query, Highlights, jobs, audit rows and log entries everywhere', async () => {
   await seed();
   await corrections().forgetPage('https://secret.example/s');
 
@@ -121,9 +137,9 @@ test('forgetting a Page removes its Visits, Query, Highlights, Notes, jobs, audi
   expect((await db.visits.toArray()).map((v) => v.id).sort()).toEqual(['a', 'b']);
   expect((await db.pages.toArray()).map((p) => p.canonicalUrl).sort()).toEqual(['https://a.example/a', 'https://b.example/b']);
   expect((await db.highlights.toArray()).map((h) => h.id)).toEqual(['h2']);
-  expect((await db.notes.toArray()).map((n) => n.id).sort()).toEqual(['n2']);
-  // The note on the forgotten stop was waiting to be read by a model; the surviving note is queued again on its own.
-  expect((await db.jobs.toArray()).map((j) => j.id).sort()).toEqual([JSON.stringify(['notes_enrichment', JSON.stringify(['e1', 1, 0, 1])]), 'j2', 'j3']);
+  // My notes belong to the Expedition, so forgetting one of its pages keeps them (and their pending enrichment).
+  expect((await db.expeditions.get('e1'))?.myNotes).toBe('keep my notes, edited');
+  expect((await db.jobs.toArray()).map((j) => j.kind).sort()).toEqual(['field_notes', 'notes_enrichment', 'page_enrichment']);
   expect((await db.sentToModel.toArray()).map((row) => row.id)).not.toContain('m3'); // it quoted the forgotten Page
   expect(await db.queries.count()).toBe(0);
   // Edges that depended on the forgotten Visit lose it; an edge left without evidence goes away.
@@ -146,7 +162,7 @@ test('forgetting records that audit rows were removed without keeping their cont
   expect(tombstone.canonicalUrl).toBeUndefined();
   const forgotten = (await db.corrections.toArray()).find((entry) => entry.kind === 'forget-page')!;
   expect(forgotten.targetIds).toEqual([]);
-  expect(forgotten.before).toMatchObject({ visits: 2, pages: 1, highlights: 1, notes: 2, jobs: 2, auditRows: 2 });
+  expect(forgotten.before).toMatchObject({ visits: 2, pages: 1, highlights: 1, notes: 0, jobs: 2, auditRows: 2 });
   expect(forgotten.after).toBeNull();
   expect((await db.corrections.toArray()).some((e) => e.kind === 'star')).toBe(true); // unrelated entries stay
 });

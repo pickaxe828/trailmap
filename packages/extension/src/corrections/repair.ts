@@ -2,24 +2,30 @@ import type { TrailmapDb } from '../db/db';
 import { refreshExpeditionCentroid } from '../segmentation/expedition-recorder';
 
 /**
- * Brings an Expedition back in line with its Visits after members were moved or
- * deleted: removes it (and its Notes) when empty, otherwise gives it a root that
- * is still a member and rebuilds its centroid. Call inside a transaction over
- * visits, queries, expeditions and notes.
+ * Repairs an Expedition after Visits move or are forgotten. Keep an Expedition with
+ * My notes even when empty. Call inside a transaction over visits, queries and expeditions.
  */
 export async function repairExpedition(db: TrailmapDb, expeditionId: string, { derivedContentRemoved = false } = {}) {
   const expedition = await db.expeditions.get(expeditionId);
   if (!expedition) return;
   const members = await db.visits.where('expeditionId').equals(expeditionId).sortBy('startedAt');
-  if (!members.length) {
+  const first = members[0];
+  if (!first && !expedition.myNotes?.trim()) {
     await db.expeditions.delete(expeditionId);
-    await db.notes.where('nodeId').equals(expeditionId).delete();
     return;
   }
   const changes: Partial<typeof expedition> = {};
   const existingRoot = members.find(({ id }) => id === expedition.rootVisitId);
-  if (!existingRoot || (derivedContentRemoved && (expedition.threadId || expedition.notesSource || expedition.wrappedUpAt !== undefined))) {
-    const root = existingRoot ?? members[0]!;
+  if (!first) {
+    changes.rootVisitId = undefined;
+    changes.endedAt = expedition.endedAt ?? expedition.startedAt;
+    if (derivedContentRemoved) {
+      changes.threadId = null;
+      changes.unreadStops = undefined;
+      if (!expedition.userEdited) changes.title = 'Expedition notes';
+    }
+  } else if (!existingRoot || (derivedContentRemoved && (expedition.threadId || expedition.notesSource || expedition.wrappedUpAt !== undefined))) {
+    const root = existingRoot ?? first;
     changes.rootVisitId = root.id;
     if (!expedition.userEdited) {
       const query = await db.queries.where('visitId').equals(root.id).first();
@@ -40,7 +46,7 @@ export async function repairExpedition(db: TrailmapDb, expeditionId: string, { d
     changes.unseenNotes = undefined;
     changes.notesWrittenAt = undefined;
   }
-  if (members[0]!.startedAt !== expedition.startedAt) changes.startedAt = members[0]!.startedAt;
+  if (first && first.startedAt !== expedition.startedAt) changes.startedAt = first.startedAt;
   if (Object.keys(changes).length) await db.expeditions.update(expeditionId, changes);
   await refreshExpeditionCentroid(db, expeditionId);
 }

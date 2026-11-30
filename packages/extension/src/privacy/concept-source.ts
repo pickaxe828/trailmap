@@ -1,6 +1,6 @@
 import type { Concept, Expedition, Visit } from '@trailmap/shared';
 import type { TrailmapDb } from '../db/db';
-import { allowsMyNotes, allowsStopNote } from './my-notes-source';
+import { allowsMyNotes } from './my-notes-source';
 import { pageSourceTables, readPageSource } from './page-source';
 import type { RecordingSettings } from './policy';
 import { modelSources, type SourceProvenance } from './sources';
@@ -25,15 +25,11 @@ export async function readConceptSources(db: TrailmapDb, { id, name, gloss }: Pi
       anchor ??= { kind: 'expedition', expedition };
       continue;
     }
-    let visit: Visit | undefined;
-    if (row.role === 'learned') {
-      visit = await db.visits.get(row.visitId);
-      if (!allowsStopNote(visit, settings)) return;
-    } else {
-      const page = await readPageSource(db, row.canonicalUrl, settings, row.visitId);
-      if (!page) return;
-      visit = page.visit;
-    }
+    // Learned evidence is always anchored at its Expedition (handled above).
+    if (row.role === 'learned') return;
+    const page = await readPageSource(db, row.canonicalUrl, settings, row.visitId);
+    if (!page) return;
+    const visit = page.visit;
     visits.push(visit);
     const expedition = visit.expeditionId ? await db.expeditions.get(visit.expeditionId) : undefined;
     if (expedition) expeditionIds.add(expedition.id);

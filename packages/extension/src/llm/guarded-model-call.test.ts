@@ -47,7 +47,7 @@ async function withCall(run: (db: TrailmapDb, host: ModelHost, request: ReturnTy
   client.start();
   host.receive({ type: 'companion.hello', id: host.lastId, version: 'test', modelAudit: true });
   try {
-    await db.notes.add({ id: 'source', nodeId: 'visit', text: 'original', at: NOW });
+    await db.highlights.add({ id: 'source', visitId: 'visit', canonicalUrl: 'https://learn.test/a', text: 'original', at: NOW, source: 'selection' });
     await run(db, host, modelDispatcher({ getClient: () => client, readRoutes: async () => ({ notes: route, extraction: route }) }));
   } finally {
     client.stop();
@@ -56,10 +56,10 @@ async function withCall(run: (db: TrailmapDb, host: ModelHost, request: ReturnTy
 }
 
 function noteReader(db: TrailmapDb, paused: () => boolean = () => false) {
-  return { tables: [db.notes], read: async () => {
+  return { tables: [db.highlights], read: async () => {
     if (paused()) return;
-    const note = await db.notes.get('source');
-    return note && { input: note.text, audit: { visitIds: [note.nodeId] } };
+    const note = await db.highlights.get('source');
+    return note && { input: note.text, audit: { visitIds: [note.visitId] } };
   } };
 }
 const fingerprint = ({ input, audit }: { input: string; audit: { visitIds: string[] } }) => JSON.stringify([input, audit.visitIds]);
@@ -75,19 +75,19 @@ for (const change of ['edit', 'forget', 'pause', 'replace provenance', 'expire l
           const result = await queuedModelCall(db, { job, route, now: () => now, request, reader: noteReader(db, () => paused), model, fingerprint });
           if (result.status === 'retry') return result.retry;
           if (result.status === 'skipped') return 'discard';
-          return result.commit(async () => { await db.notes.add({ id: 'derived', nodeId: 'visit', text: String(result.output), at: NOW }); }, 'discard');
+          return result.commit(async () => { await db.highlights.add({ id: 'derived', visitId: 'visit', canonicalUrl: 'https://learn.test/a', text: String(result.output), at: NOW, source: 'selection' }); }, 'discard');
         },
-      }); // The reader's note table is included in the queue's result transaction automatically.
+      }); // The reader's table is included in the queue's result transaction automatically.
       await db.jobs.add({ id: 'j', key: 'key', kind: 'notes_enrichment', payload: { expeditionId: 'e' }, priority: 1,
         status: 'pending', createdAt: NOW, availableAt: NOW, failures: 0 });
       const running = queue.runNext();
       await host.completion.promise;
       async function mutate() {
         switch (change) {
-          case 'edit': await db.notes.update('source', { text: 'edited' }); break;
-          case 'forget': await db.notes.delete('source'); break;
+          case 'edit': await db.highlights.update('source', { text: 'edited' }); break;
+          case 'forget': await db.highlights.delete('source'); break;
           case 'pause': paused = true; break;
-          case 'replace provenance': await db.notes.update('source', { nodeId: 'other' }); break;
+          case 'replace provenance': await db.highlights.update('source', { visitId: 'other' }); break;
           case 'expire lease': now += 10 * 60_000; break;
           case 'replace lease': await db.jobs.update('j', { lease: { token: 'other', until: NOW + 5_000 } }); break;
         }
@@ -99,7 +99,7 @@ for (const change of ['edit', 'forget', 'pause', 'replace provenance', 'expire l
       if (phase === 'after dispatch') await mutate();
       await host.finish(allow);
       await running;
-      expect(await db.notes.get('derived')).toBeUndefined();
+      expect(await db.highlights.get('derived')).toBeUndefined();
       expect(await db.sentToModel.count()).toBe(allow ? 1 : 0);
       const job = await db.jobs.get('j');
       if (change.endsWith('lease')) expect(job?.status).toBe('leased');
@@ -113,7 +113,7 @@ test('an unchanged source commits with its leased job', () => withCall(async (db
   const queue = new JobQueue(db, () => NOW, { ...discardJobs, async notes_enrichment(job, route) {
     const result = await queuedModelCall(db, { job, route, now: () => NOW, request, reader: noteReader(db), model, fingerprint });
     if (result.status !== 'complete') return 'discard';
-    return result.commit(async () => { await db.notes.update('source', { text: String(result.output) }); });
+    return result.commit(async () => { await db.highlights.update('source', { text: String(result.output) }); });
   } });
   await db.jobs.add({ id: 'j', key: 'key', kind: 'notes_enrichment', payload: { expeditionId: 'e' }, priority: 1,
     status: 'pending', createdAt: NOW, availableAt: NOW, failures: 0 });
@@ -122,7 +122,7 @@ test('an unchanged source commits with its leased job', () => withCall(async (db
   expect(allow).toBe(true);
   await host.finish(allow);
   await running;
-  expect(await db.notes.get('source')).toMatchObject({ text: 'derived result' });
+  expect(await db.highlights.get('source')).toMatchObject({ text: 'derived result' });
   expect(await db.jobs.get('j')).toMatchObject({ status: 'done' });
 }));
 

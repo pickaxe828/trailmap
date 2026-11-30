@@ -59,5 +59,5 @@ _Avoid_: Atlas
 A model’s summary and key takeaways for one Page. Distinct from the field notes it writes about a whole Expedition.
 
 **My notes**:
-The user’s own words on an Expedition or one of its Visits. Trailmap never overwrites them.
-_Avoid_: page note, node note
+The user’s own Markdown for an Expedition: one text per Expedition, shown the same on every page of it. Trailmap never overwrites it, and forgetting a Visit keeps it.
+_Avoid_: page note, stop note, node note

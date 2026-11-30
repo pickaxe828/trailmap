@@ -23,22 +23,22 @@ const thread: Thread = {
   livingNote: 'Combine divergent operations', centroid: null, conceptIds: [],
 };
 
-test('manual Notes enter Expeditions search and disappear after their Visit is forgotten', async () => {
+test('My notes enter Expeditions search and disappear after their Expedition is forgotten', async () => {
   const db = openTrailmapDb(crypto.randomUUID());
   const index = new SearchIndex({ async embed() { return []; } });
   const corrections = createCorrections({ db, now: () => 100, newId: () => crypto.randomUUID() });
   await db.visits.add(visit);
   await db.expeditions.add(expedition);
-  await corrections.note(visit.id, 'Recheck distributivity');
+  await corrections.editMyNotes(expedition.id, 'Recheck distributivity');
   let next = Promise.withResolvers<void>();
   const subscription = observeSearchCorpus(db).subscribe({
     next: (documents) => { index.update(documents); next.resolve(); }, error: (error) => next.reject(error),
   });
   try {
     await next.promise;
-    expect(index.keyword('distributivity', 5)).toMatchObject([{ kind: 'note', href: '/expedition.html?id=e', title: 'Replicated lists' }]);
+    expect(index.keyword('distributivity', 5)).toMatchObject([{ kind: 'note', href: '/expedition.html?id=e', title: 'List research' }]);
     next = Promise.withResolvers<void>();
-    await corrections.forgetPage(url);
+    await corrections.forgetExpedition(expedition.id);
     await next.promise;
     expect(index.keyword('distributivity', 5)).toEqual([]);
   } finally {

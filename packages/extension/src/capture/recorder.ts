@@ -173,8 +173,8 @@ export class VisitRecorder {
     });
   }
 
-  /** Keep the live Visit in sync with the note correction, in order with captures and Forget. */
-  savePageNote(visitId: string, save: () => Promise<boolean>): Promise<boolean> {
+  /** Keep the Visit in sync with a side panel My notes save, in order with captures and Forget. */
+  saveMyNotes(visitId: string, save: () => Promise<boolean>): Promise<boolean> {
     return this.enqueue(async () => {
       if (!await save()) return false;
       const visit = [...this.current.values()].find(({ id }) => id === visitId);

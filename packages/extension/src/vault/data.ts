@@ -22,25 +22,23 @@ function exportUrl(raw: string): string | undefined {
 
 /** The vault and ZIP share this projection. Observe its source tables from the background, not model job hooks. */
 export async function readMarkdownNotes(db: TrailmapDb): Promise<MarkdownNote[]> {
-  const { expeditions, visits, notes, concepts, evidence, threads, digests, digestConcepts } = await db.transaction('r',
-    [db.expeditions, db.visits, db.concepts, db.notes, db.threads, db.digests, ...visibleConceptTables(db), ...conceptEvidenceTables(db)], async () => {
-      const [expeditions, visits, notes, concepts, threads] = await Promise.all([
-        db.expeditions.toArray(), db.visits.toArray(), db.notes.toArray(), readVisibleConcepts(db), db.threads.toArray(),
+  const { expeditions, visits, concepts, evidence, threads, digests, digestConcepts } = await db.transaction('r',
+    [db.expeditions, db.visits, db.concepts, db.threads, db.digests, ...visibleConceptTables(db), ...conceptEvidenceTables(db)], async () => {
+      const [expeditions, visits, concepts, threads] = await Promise.all([
+        db.expeditions.toArray(), db.visits.toArray(), readVisibleConcepts(db), db.threads.toArray(),
       ]);
       const evidence = await readConceptEvidenceBatch(db, concepts.map(({ id }) => id));
       const digests = await db.digests.toArray();
       const digestConcepts = await db.concepts.bulkGet([...new Set(digests.flatMap(({ conceptIds }) => conceptIds))]);
-      return { expeditions, visits, notes, concepts, evidence, threads, digests, digestConcepts };
+      return { expeditions, visits, concepts, evidence, threads, digests, digestConcepts };
     });
   const urls = new Map<string, string[]>();
-  const manual = new Map<string, string[]>();
   const links = new Map<string, NoteLink[]>();
   for (const visit of visits) {
     if (!visit.expeditionId || visit.privacyBlocked) continue;
     const url = exportUrl(visit.canonicalUrl);
     if (url) append(urls, visit.expeditionId, url);
   }
-  for (const note of notes) append(manual, note.nodeId, note.text);
   const projectedConcepts = await Promise.all(concepts.map(async (concept) => {
     const path = await notePath('concept', concept.id);
     const sources = (evidence.get(concept.id) ?? []).flatMap(({ page, visits }) => {
@@ -62,7 +60,7 @@ export async function readMarkdownNotes(db: TrailmapDb): Promise<MarkdownNote[]>
   const expeditionNotes = await Promise.all(expeditions.map(async (expedition) => ({
     path: await notePath('expedition', expedition.id),
     title: expedition.title,
-    markdown: renderExpeditionNote(expedition, urls.get(expedition.id) ?? [], links.get(expedition.id) ?? [], manual.get(expedition.id)),
+    markdown: renderExpeditionNote(expedition, urls.get(expedition.id) ?? [], links.get(expedition.id) ?? []),
   })));
   const byExpedition = new Map(expeditions.map(({ id }, i) => [id, expeditionNotes[i]!]));
   const sessionsByThread = new Map<string, Expedition[]>();

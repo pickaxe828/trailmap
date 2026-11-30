@@ -35,7 +35,7 @@ export function App() {
   const classification = useExpeditionsCorrection();
   const canMove = !!review?.alternatives.length;
   const graphActions = useMemo(() => review ? {
-    summaries: review.summaries, noted: review.stopNotes, onSelect: setSelected, onDragVisit: canMove ? dragVisit : undefined,
+    summaries: review.summaries, onSelect: setSelected, onDragVisit: canMove ? dragVisit : undefined,
   } : undefined, [review, canMove]);
   const move = (visit: Visit) => setAction({ kind: 'move', visit });
   function dropVisit(event: DragEvent) {

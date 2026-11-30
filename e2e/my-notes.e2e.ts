@@ -154,7 +154,7 @@ test('with “Use my notes” off, My notes never leave the machine', async ({ c
   expect(await readCapture('conceptEvidence')).toHaveLength(0);
 });
 
-test('every changed page shows the faded and solid looks, the note marker and the setting, in both themes', async ({ openExtensionPage }, info) => {
+test('every changed page shows the faded and solid looks and the setting, in both themes', async ({ openExtensionPage }, info) => {
   const setup = await openExtensionPage('sidepanel.html');
   const member = (id: string, title: string, at: number, extra: Partial<Expedition> = {}): Expedition =>
     ({ ...expedition(id, title, at), threadId: 'rep', ...extra });
@@ -168,7 +168,6 @@ test('every changed page shows the faded and solid looks, the note marker and th
       member('b', 'Gossip protocols', start + day), expedition('c', 'Bloom filters', start + 2 * day),
       { ...expedition('d', 'Merkle trees', start + 3 * day), myNotes: 'Hashes of hashes let two replicas find what differs.' }],
     visits,
-    notes: [{ id: 'stop-note', nodeId: 'a1', text: 'Remember: the marker, not the item, travels.', at: start }],
     threads: [{ id: 'rep', title: 'Replication research', question: 'How do replicas stay consistent?', status: 'active', lastActiveAt: start + day,
       livingNote: 'Deletes travel as markers.', centroid: null, conceptIds: [] }],
     concepts: [
@@ -195,8 +194,7 @@ test('every changed page shows the faded and solid looks, the note marker and th
         expect(await contrast(page, '[data-my-notes="none"] h4')).toBeGreaterThanOrEqual(4.5);
       }
       if (name === 'expedition') {
-        await expect(page.getByRole('img', { name: 'Has my note' })).toHaveCount(1); // only the stop that has one
-        await expect(page.getByText('Remember: the marker, not the item, travels.')).toBeVisible();
+        await expect(page.getByRole('img', { name: 'Has my note' })).toHaveCount(0); // stops carry no notes
         await expect(page.getByText('A tombstone keeps a deleted item until every replica')).toBeVisible();
       }
       if (name === 'thread') {

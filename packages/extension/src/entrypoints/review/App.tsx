@@ -40,7 +40,7 @@ function Evidence({ item }: { item: ReviewItem }) {
   if (!snippet) return null;
   const { source } = snippet;
   const href = source.expeditionId ? expeditionHref(source.expeditionId) : source.url ? webUrl(source.url)?.href : undefined;
-  const kind = { 'my-notes': 'Your notes', note: 'Your note', highlight: 'Your highlight', page: 'Page' }[source.kind];
+  const kind = { 'my-notes': 'Your notes', highlight: 'Your highlight', page: 'Page' }[source.kind];
   return (
     <VStack gap={1}>
       <Text as="p" className="wrap-anywhere italic">“{snippet.text}”</Text>

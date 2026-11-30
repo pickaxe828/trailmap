@@ -13,7 +13,7 @@ export async function readForgottenConcepts(db: TrailmapDb, capture: ForgottenCa
     db.conceptEvidence.where('sourceVisitId').anyOf(ids).toArray(),
     db.conceptEvidence.where('canonicalUrl').anyOf([...removedUrls, ...invalidatedUrls]).toArray(),
     db.conceptEvidence.filter(({ enrichmentSources }) => sourceRemoved(enrichmentSources)).toArray(),
-    // What the user's notes taught goes with the Expedition (or with the stop the note was attached to).
+    // What My notes taught is removed only when the Expedition is forgotten.
     db.conceptEvidence.where('expeditionId').anyOf(explicitExpeditions).toArray(),
   ])).flat().map((row) => [row.id, row]));
   const changedIds = new Set([...rows.values()].map((row) => row.conceptId));
@@ -21,11 +21,9 @@ export async function readForgottenConcepts(db: TrailmapDb, capture: ForgottenCa
     const retained = await db.conceptEvidence.where('conceptId').equals(id).filter((row) => !rows.has(row.id)).toArray();
     return [id, summarizeConcept(id, retained)] as const;
   }));
-  // Relations between learned Concepts are supported by the whole set of notes; a lost stop note rebuilds them.
   const learnedExpeditions = new Set([...rows.values()].flatMap((row) => row.role === 'learned' && row.expeditionId ? [row.expeditionId] : []));
   return {
     evidenceIds: new Set(rows.keys()), summaries, changedIds, removedIds: summaries.flatMap(([id, summary]) => summary ? [] : [id]),
-    learnedExpeditions,
     evidenceVisits: new Set([...visitIds, ...[...rows.values()].map((row) => row.visitId), ...[...learnedExpeditions].map(notesEdgeSupport)]),
   };
 }
