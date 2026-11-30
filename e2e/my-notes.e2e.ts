@@ -83,7 +83,7 @@ test('writing My notes teaches the Atlas a solid concept and turns the Journal c
   await expect(card('Replicated deletes').getByText('No notes yet')).toBeVisible();
   const proof = (name: string) => join(process.env.PROOF_DIR ?? info.outputDir, name);
   await journal.setViewportSize({ width: 1280, height: 800 });
-  const fadedContrast = await contrast(journal, '[data-my-notes="none"] h3');
+  const fadedContrast = await contrast(journal, '[data-my-notes="none"] h4');
   expect(fadedContrast).toBeGreaterThanOrEqual(4.5); // faded is lower emphasis, still AA
 
   const page = await openExtensionPage('expedition.html?id=deletes');
@@ -124,8 +124,8 @@ test('writing My notes teaches the Atlas a solid concept and turns the Journal c
   await journal.reload();
   await expect(card('Replicated deletes')).toHaveAttribute('data-my-notes', 'written');
   await expect(card('Gossip protocols')).toHaveAttribute('data-my-notes', 'none');
-  const fullContrast = await contrast(journal, '[data-my-notes="written"] h3');
-  expect(fullContrast).toBeGreaterThan(await contrast(journal, '[data-my-notes="none"] h3'));
+  const fullContrast = await contrast(journal, '[data-my-notes="written"] h4');
+  expect(fullContrast).toBeGreaterThan(await contrast(journal, '[data-my-notes="none"] h4'));
   await journal.screenshot({ path: proof('journal-my-notes.png') });
 });
 
@@ -192,7 +192,7 @@ test('every changed page shows the faded and solid looks, the note marker and th
       if (name === 'journal') {
         await expect(page.locator('[data-my-notes="written"]')).toHaveCount(1);
         await expect(page.locator('[data-my-notes="none"]')).toHaveCount(1);
-        expect(await contrast(page, '[data-my-notes="none"] h3')).toBeGreaterThanOrEqual(4.5);
+        expect(await contrast(page, '[data-my-notes="none"] h4')).toBeGreaterThanOrEqual(4.5);
       }
       if (name === 'expedition') {
         await expect(page.getByRole('img', { name: 'Has my note' })).toHaveCount(1); // only the stop that has one

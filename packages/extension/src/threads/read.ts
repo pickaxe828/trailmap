@@ -8,6 +8,9 @@ import { isClosedLearning, readThreadMembers, sessionEnd, threadStatus, THREAD_W
 export type ThreadTarget = NonNullable<Expedition['threadSuggestion']> & { title: string };
 type ThreadCard = { kind: 'thread'; thread: Thread; members: Expedition[] };
 type ExpeditionCard = { kind: 'expedition'; expedition: Expedition; suggestion?: ThreadTarget };
+type JournalCard = ThreadCard | ExpeditionCard;
+
+export const journalCardTime = (item: JournalCard) => item.kind === 'thread' ? item.thread.lastActiveAt : sessionEnd(item.expedition);
 
 export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
   return db.transaction('r', [db.threads, db.expeditions, db.notes, db.visits, db.queries], async () => {
@@ -32,7 +35,7 @@ export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
       ...standalone.filter((session) => !session.threadAutoExcluded && session.fieldNotes && sessionEnd(session) >= at - THREAD_WINDOW).map(({ id }) => id),
     ]);
     const byId = new Map(targets.filter(({ id }) => suggestedIds.has(id)).map((target) => [target.id, target]));
-    const items: (ThreadCard | ExpeditionCard)[] = [
+    const items: JournalCard[] = [
       ...visible.map((thread) => ({ kind: 'thread' as const, thread: { ...thread, status: threadStatus(thread, at) }, members: members.get(thread.id)! })),
       ...standalone.map((expedition) => {
         const candidate = expedition.threadSuggestion && byId.get(expedition.threadSuggestion.id);
@@ -41,9 +44,9 @@ export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
         return { kind: 'expedition' as const, expedition, suggestion };
       }),
     ];
-    const time = (item: ThreadCard | ExpeditionCard) => item.kind === 'thread' ? item.thread.lastActiveAt : sessionEnd(item.expedition);
-    return { items: items.sort((a, b) => time(b) - time(a)), noted: await readNotedExpeditions(db, expeditions), targets: visible, merges: mergeSuggestionsByExpedition(expeditions),
-      other: expeditions.filter(({ kind }) => kind === 'errand') };
+    const other = expeditions.filter(({ kind }) => kind === 'errand').sort((a, b) => sessionEnd(b) - sessionEnd(a));
+    return { items: items.sort((a, b) => journalCardTime(b) - journalCardTime(a)), noted: await readNotedExpeditions(db, expeditions),
+      targets: visible, merges: mergeSuggestionsByExpedition(expeditions), other };
   });
 }
 

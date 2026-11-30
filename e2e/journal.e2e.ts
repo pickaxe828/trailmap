@@ -3,10 +3,68 @@ import type { Page as BrowserPage } from '@playwright/test';
 import type { Expedition, Page, Query, Visit } from '../packages/shared/src/domain';
 import { expect, seedCapture, test } from './fixtures';
 
-const start = Date.UTC(2025, 4, 12, 12);
+const start = Date.UTC(2025, 4, 12, 12, 34);
+const day = 86_400_000;
 const expedition = (id: string, title: string, startedAt: number, extra: Partial<Expedition> = {}): Expedition => ({
   id, title, startedAt, endedAt: startedAt + 1000, centroid: null,
   drivingQuestion: null, kind: 'learning', threadId: null, userEdited: false, fieldNotes: null, ...extra,
+});
+
+test.beforeEach(async ({ context }) => {
+  await context.clock.setFixedTime(start + 60_000);
+});
+
+test('the Journal groups Expeditions and Threads into newest-first date sections', async ({ openExtensionPage }, info) => {
+  const setup = await openExtensionPage('sidepanel.html');
+  const october = Date.UTC(2024, 9, 15, 12);
+  await seedCapture(setup, {
+    expeditions: [
+      expedition('archived', 'Replica convergence', october),
+      expedition('stop-a', 'Vector clocks', october, { threadId: 'clocks' }),
+      expedition('stop-b', 'Clock drift', october + day, { threadId: 'clocks' }),
+      expedition('earlier', 'Gossip protocols', start - 15 * day),
+      expedition('yesterday', 'Clock skew', start - day),
+      expedition('overnight', 'Distributed clocks', start - day, { endedAt: start }),
+      expedition('today', 'Logical clocks', start + 1000),
+      expedition('errand', 'Buy a desk lamp', start - day, { kind: 'errand' }),
+      expedition('old-errand', 'Order a charger', october, { kind: 'errand' }),
+    ],
+    threads: [{ id: 'clocks', title: 'Clocks and causality', question: null, lastActiveAt: start - 4 * day,
+      status: 'active', livingNote: null, centroid: null, conceptIds: [] }],
+  });
+  const journal = await openExtensionPage('journal.html');
+  const headings = journal.getByRole('heading', { level: 3 });
+  await expect(headings).toHaveText(['Today (2)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)', 'October 2024 (1)']);
+  await expect(journal.getByRole('region', { name: 'Today (2)', exact: true }).getByRole('heading', { level: 4 }))
+    .toHaveText(['Logical clocks', 'Distributed clocks']);
+  await expect(journal.getByRole('region', { name: 'Earlier this week (1)' }).getByRole('link', { name: 'Clocks and causality' })).toBeVisible();
+  const archive = journal.getByRole('button', { name: 'October 2024 (1)' });
+  await expect(archive).toHaveAttribute('aria-expanded', 'false');
+  await expect(journal.getByRole('link', { name: 'Replica convergence' })).toBeHidden();
+  const other = journal.getByRole('button', { name: 'Other browsing (2)' });
+  await expect(other).toHaveAttribute('aria-expanded', 'false');
+  await expect(journal.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
+
+  await journal.setViewportSize({ width: 1280, height: 1040 });
+  await journal.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const shot = (name: string) => journal.screenshot({ path: process.env.DATE_SECTIONS_PROOF_DIR
+    ? join(process.env.DATE_SECTIONS_PROOF_DIR, name) : info.outputPath(name) });
+  await journal.getByRole('heading', { name: 'Expeditions', exact: true }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+  await shot('date-sections.png');
+  await archive.press('Enter');
+  await expect(journal.getByRole('link', { name: 'Replica convergence' })).toBeVisible();
+  await other.click();
+  // The same dates in Other browsing are independent of the main Journal's disclosure state.
+  await expect(headings).toHaveText(['Today (2)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
+    'October 2024 (1)', 'Yesterday (1)', 'October 2024 (1)']);
+  await expect(journal.getByRole('link', { name: 'Buy a desk lamp' })).toBeVisible();
+  await expect(journal.getByRole('link', { name: 'Order a charger' })).toBeHidden();
+  await journal.getByRole('button', { name: 'October 2024 (1)' }).last().click();
+  const olderErrand = journal.getByRole('link', { name: 'Order a charger' });
+  await expect(olderErrand).toBeVisible();
+  await journal.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await olderErrand.scrollIntoViewIfNeeded();
+  await shot('date-sections-other-browsing.png');
 });
 
 test('the Journal opens from the side panel and shows the newest Expeditions first, with Other browsing collapsed', async ({ context, openExtensionPage }, info) => {
@@ -18,7 +76,7 @@ test('the Journal opens from the side panel and shows the newest Expeditions fir
   ] });
   const [journal] = await Promise.all([context.waitForEvent('page'), panel.getByRole('link', { name: 'Open Journal' }).click({ timeout: 5000 })]);
   await expect(journal.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible();
-  await expect(journal.getByRole('heading', { level: 3 })).toHaveText(['Tombstones in CRDTs', 'Vector clocks']);
+  await expect(journal.getByRole('heading', { level: 4 })).toHaveText(['Tombstones in CRDTs', 'Vector clocks']);
   const other = journal.getByRole('button', { name: /Other browsing/ });
   await expect(other).toHaveAttribute('aria-expanded', 'false');
   await expect(journal.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
@@ -27,10 +85,10 @@ test('the Journal opens from the side panel and shows the newest Expeditions fir
   await expect(journal.getByRole('link', { name: 'Buy a desk lamp' })).toBeVisible();
 });
 
-test('dismissing an inline merge suggestion removes it from both cards across reload', async ({ openExtensionPage }, info) => {
+test('dismissing a merge suggestion across date sections removes it from both cards across reload', async ({ openExtensionPage }, info) => {
   const setup = await openExtensionPage('sidepanel.html');
   await seed(setup, { expeditions: [
-    expedition('source', 'Replicated lists', start, { mergeSuggestions: [
+    expedition('source', 'Replicated lists', start - day, { mergeSuggestions: [
       { expeditionId: 'target', reason: 'Both sessions cover replicated deletes.' },
       { expeditionId: 'gone', reason: 'Stale suggestion' },
     ] }),
@@ -129,7 +187,7 @@ test('Journal hover and keyboard focus highlight one surface per card', async ({
         return { backgroundColor, opacity };
       }));
       const restingPaint = await paint();
-      await card.getByRole('heading', { level: 3 }).hover();
+      await card.getByRole('heading', { level: 4 }).hover();
       await expect.poll(paint).not.toEqual(restingPaint);
       expect(await surface.boundingBox()).toEqual(await card.boundingBox());
       await screenshot(state);
@@ -164,10 +222,10 @@ test('an unclassified Journal card has one Mark as learning action and activatin
   await expect(journal).toHaveURL(/journal\.html$/);
 });
 
-test('select two cards to start a thread, then drop another expedition on it', async ({ openExtensionPage }, info) => {
+test('select cards across date sections to start a thread, then drop an expedition from another section on it', async ({ openExtensionPage }, info) => {
   const setup = await openExtensionPage('sidepanel.html');
-  await seed(setup, { expeditions: [expedition('a', 'Distributed clocks', start), expedition('b', 'Clock drift', start + 500),
-    expedition('c', 'Timestamps', start + 1000)] });
+  await seedCapture(setup, { expeditions: [expedition('a', 'Distributed clocks', start - day), expedition('b', 'Clock drift', start),
+    expedition('c', 'Timestamps', start - 4 * day)] });
   const journal = await openExtensionPage('journal.html');
   await expect(journal.getByText('Attach to thread')).toHaveCount(0);
   const select = journal.getByRole('button', { name: 'Select', exact: true });

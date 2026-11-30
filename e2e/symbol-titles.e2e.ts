@@ -77,6 +77,7 @@ test('IPA glyphs render, not tofu, in the Journal, the Expedition page, the Atla
   ] as const;
   for (const [name, page, text] of pages) {
     await page.setViewportSize({ width: 1280, height: 900 });
+    if (name === 'journal') await page.getByRole('button', { name: 'May 2025 (3)' }).click();
     if (text) await expect(page.getByText(text).first()).toBeVisible();
     // The theme's system stack ends with fonts that cover IPA, ahead of the generic family.
     expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--font-family-body') || getComputedStyle(document.documentElement).getPropertyValue('--font-family-body'))).toContain('DejaVu Sans');

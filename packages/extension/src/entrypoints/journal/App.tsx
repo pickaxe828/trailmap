@@ -9,14 +9,17 @@ import { Toolbar } from '@astryxdesign/core/Toolbar';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import type { Expedition } from '@trailmap/shared';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readDigestPanel } from '../../digest/read';
+import { localTimeZone } from '../../digest/week';
 import { useJournalData } from '../../journal/data';
 import { expeditionHref, threadHref } from '../../journal/links';
-import { readRecentChanges } from '../../journal/recent';
 import { planOrganisation, type OrganisationPlan } from '../../journal/organise';
+import { readRecentChanges } from '../../journal/recent';
+import { journalSections, type JournalSection } from '../../journal/sections';
 import { useJournalCorrection } from '../../journal/useJournalCorrection';
-import { readJournalResearch } from '../../threads/read';
+import { sessionEnd } from '../../threads/model';
+import { journalCardTime, readJournalResearch } from '../../threads/read';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { AskBox } from './AskBox';
 import { DigestSection } from './DigestSection';
@@ -27,15 +30,38 @@ import { RecentChanges } from './RecentChanges';
 import { SuggestionRows } from './SuggestionRows';
 import { ThreadCardContent } from './ThreadCards';
 
-function Cards({ children }: { children: ReactNode }) {
+function Cards<T>({ items, renderCard }: { items: T[]; renderCard: (item: T) => ReactNode }) {
   const wide = useMediaQuery('(min-width: 64rem)');
   const medium = useMediaQuery('(min-width: 40rem)');
-  return <Grid columns={wide ? 3 : medium ? 2 : 1} gap={4}>{children}</Grid>;
+  return <Grid columns={wide ? 3 : medium ? 2 : 1} gap={4}>{items.map(renderCard)}</Grid>;
+}
+
+function DateSection<T>({ section, renderCard }: { section: JournalSection<T>; renderCard: (item: T) => ReactNode }) {
+  const id = useId();
+  const heading = <Heading level={3} id={id}>{section.label} ({section.items.length})</Heading>;
+  const cards = <Cards items={section.items} renderCard={renderCard} />;
+  return (
+    <VStack as="section" aria-labelledby={id} gap={2}>
+      {section.collapsed ? (
+        <Collapsible defaultIsOpen={false} trigger={heading}>
+          <VStack paddingBlockStart={2}>{cards}</VStack>
+        </Collapsible>
+      ) : <>{heading}{cards}</>}
+    </VStack>
+  );
 }
 
 export function App() {
   const result = useJournalData(readJournalResearch);
   const { items = [], other = [], targets = [], merges, noted } = result?.data ?? {};
+  const { researchSections, otherSections } = useMemo(() => {
+    const now = Date.now();
+    const zone = localTimeZone();
+    return {
+      researchSections: journalSections(result?.data?.items ?? [], journalCardTime, now, zone),
+      otherSections: journalSections(result?.data?.other ?? [], sessionEnd, now, zone),
+    };
+  }, [result?.data]);
   const recent = useJournalData(readRecentChanges)?.data ?? [];
   const digest = useJournalData(readDigestPanel)?.data;
   const { run, busy, feedback } = useJournalCorrection();
@@ -135,16 +161,20 @@ export function App() {
                 } />
               </VStack>
             )}
-            <Cards>{items.map((item) => item.kind === 'expedition' ? expeditionCard(item.expedition, item.suggestion) : (
-              <OrganiseCard key={item.thread.id} id={item.thread.id} title={item.thread.title} href={threadHref(item.thread.id)} {...cardInteraction}
-                checked={selection.includes(item.thread.id)} canDrag={false}
-                dropChoices={(source) => dropChoices(source, item.members, item.thread.id)}>
-                <ThreadCardContent thread={item.thread} count={item.members.length} />
-              </OrganiseCard>
-            ))}</Cards>
+            {researchSections.map((section) => <DateSection key={section.key} section={section}
+              renderCard={(item) => item.kind === 'expedition' ? expeditionCard(item.expedition, item.suggestion) : (
+                <OrganiseCard key={item.thread.id} id={item.thread.id} title={item.thread.title} href={threadHref(item.thread.id)} {...cardInteraction}
+                  checked={selection.includes(item.thread.id)} canDrag={false}
+                  dropChoices={(source) => dropChoices(source, item.members, item.thread.id)}>
+                  <ThreadCardContent thread={item.thread} count={item.members.length} />
+                </OrganiseCard>
+              )} />)}
             {other.length > 0 && (
               <Collapsible defaultIsOpen={false} trigger={<Heading level={2}>Other browsing ({other.length})</Heading>}>
-                <Cards>{other.map((expedition) => expeditionCard(expedition))}</Cards>
+                <VStack gap={4} paddingBlockStart={2}>
+                  {otherSections.map((section) => <DateSection key={section.key} section={section}
+                    renderCard={(expedition) => expeditionCard(expedition)} />)}
+                </VStack>
               </Collapsible>
             )}
           </VStack>
