@@ -25,7 +25,6 @@ export const MODEL_JOB_KINDS = ['page_enrichment', 'expedition_wrap_up', 'field_
 export function isModelJob(kind: unknown): kind is ModelJobKind {
   return MODEL_JOB_KINDS.some((modelKind) => modelKind === kind);
 }
-export const RETRY_MODEL_JOBS = 'trailmap.retryModelJobs';
 
 export type ModelHealth = {
   id: 'jobs';

@@ -17,13 +17,15 @@ import { threadNotesWritten } from '../threads/hooks';
 import { matchThread } from '../threads/match';
 import { wrapUpHandlers } from '../wrapup/handlers';
 import { fieldNotesWritten } from '../wrapup/hooks';
+import type { PageRouter } from '../page-messages/router';
+import { pageRequests } from '../page-messages/routes';
 import { JobQueue } from './queue';
-import { isModelJob, RETRY_MODEL_JOBS } from './types';
+import { isModelJob } from './types';
 
 const ALARM = 'trailmap.jobs';
 
 /** Alarms recover due work even if the worker died after capture, claim or backoff. */
-export function startJobs(db: TrailmapDb, ready: Promise<void>, getSettings: () => RecordingSettings): void {
+export function startJobs(router: PageRouter, db: TrailmapDb, ready: Promise<void>, getSettings: () => RecordingSettings): void {
   fieldNotesWritten.register(threadNotesWritten);
   const queue = new JobQueue(db, Date.now, {
     page_enrichment: enrichPage(db, getSettings),
@@ -62,20 +64,18 @@ export function startJobs(db: TrailmapDb, ready: Promise<void>, getSettings: () 
       }
     });
   }
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    const kind: unknown = message?.kind;
-    if (message?.type !== RETRY_MODEL_JOBS || !isModelJob(kind) || sender.id !== chrome.runtime.id ||
-      sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('/settings.html')) return;
-    void ready.then(async () => {
+  router.register(pageRequests.jobs, {
+    ready: () => ready,
+    async handle({ kind }) {
       const route = (await readModelRoutes())[llmTaskGroup(kind)];
       const queued = await queue.retryNow(kind, route);
       if (queued) {
         if (pumping) retryRequested = true;
         else kick();
       }
-      respond({ queued });
-    }).catch(() => respond({ queued: 0 }));
-    return true;
+      return { queued };
+    },
+    onError: () => ({ queued: 0 }),
   });
   // Switching "Use my notes" back on asks about notes written while it was off.
   chrome.storage.onChanged.addListener((changes, area) => {

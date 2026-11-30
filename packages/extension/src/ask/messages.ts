@@ -1,4 +1,7 @@
+import { z } from 'zod';
+
 export const ASK_MESSAGE = 'trailmap.ask';
+export const AskRequest = z.object({ type: z.literal(ASK_MESSAGE), question: z.string() });
 export const MAX_ASK_QUESTION = 300;
 export const NOTHING_IN_YOUR_TRAILS = 'Nothing in your trails answers this.';
 
@@ -11,6 +14,6 @@ export type AskReply =
   | { status: 'error'; code: string; message: string };
 
 export async function askJournal(question: string): Promise<AskReply> {
-  const reply: AskReply | undefined = await chrome.runtime.sendMessage({ type: ASK_MESSAGE, question });
+  const reply: AskReply | undefined = await chrome.runtime.sendMessage({ type: ASK_MESSAGE, question } satisfies z.input<typeof AskRequest>);
   return reply ?? { status: 'error', code: 'internal', message: 'Trailmap could not answer that.' };
 }

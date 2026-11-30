@@ -5,7 +5,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { AiTurn, Visit } from '@trailmap/shared';
-import { OPEN_AI_CITATION } from '../../capture/page-messages';
+import { OPEN_AI_CITATION, type OpenAiCitation } from '../../capture/citation-messages';
 import type { ExpeditionReview } from '../../journal/data';
 import { webUrl } from '../../ui/web-url';
 
@@ -32,7 +32,7 @@ function AiConversation({ turns, visitId }: { turns: AiTurn[]; visitId: string }
               onClick={(event) => {
                 event.preventDefault();
                 void chrome.runtime.sendMessage({ type: OPEN_AI_CITATION, visitId, url: url.href,
-                  background: event.ctrlKey || event.metaKey }).catch(() => {});
+                  background: event.ctrlKey || event.metaKey } satisfies OpenAiCitation).catch(() => {});
               }}>
               <Text color="inherit" className="wrap-anywhere">{url.hostname}{url.pathname === '/' ? '' : url.pathname}</Text>
             </Link>

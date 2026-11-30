@@ -4,11 +4,13 @@ import { canonicalizeUrl } from '../capture/canonical';
 import type { VisitRecorder } from '../capture/recorder';
 import { CompanionRequestError } from '../companion/client';
 import type { TrailmapDb } from '../db/db';
+import type { PageRouter } from '../page-messages/router';
+import { pageRequests } from '../page-messages/routes';
 import { pageCapture, pageSourceTables } from '../privacy/page-source';
 import type { RecordingSettings } from '../privacy/policy';
 import { modelSources } from '../privacy/sources';
 import { interactiveModelCall } from './guarded-model-call';
-import { PageSummary, SIDE_PANEL_PATH, SUMMARIZE_PAGE, type PageSummaryReply } from './page-summary';
+import { PageSummary, type PageSummaryReply } from './page-summary';
 import { readModelRoutes } from './settings';
 
 const schema = LlmCompletion.shape.schema.parse(z.toJSONSchema(PageSummary));
@@ -64,16 +66,11 @@ async function summarize(db: TrailmapDb, recorder: VisitRecorder, getSettings: (
   }, noText);
 }
 
-export function startPageSummary(db: TrailmapDb, recorder: VisitRecorder, getSettings: () => RecordingSettings): void {
-  const sidePanel = chrome.runtime.getURL(SIDE_PANEL_PATH);
-  chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-    if (message !== SUMMARIZE_PAGE || sender.id !== chrome.runtime.id || sender.url !== sidePanel) return;
-    void summarize(db, recorder, getSettings).then(respond, (error: unknown) => {
-      const reply: PageSummaryReply = error instanceof CompanionRequestError
-        ? { ok: false, code: error.code, message: error.message }
-        : { ok: false, code: 'internal', message: 'Trailmap could not summarize this page.' };
-      respond(reply);
-    });
-    return true;
+export function startPageSummary(router: PageRouter, db: TrailmapDb, recorder: VisitRecorder, getSettings: () => RecordingSettings): void {
+  router.register(pageRequests.summary, {
+    handle: () => summarize(db, recorder, getSettings),
+    onError: (error): PageSummaryReply => error instanceof CompanionRequestError
+      ? { ok: false, code: error.code, message: error.message }
+      : { ok: false, code: 'internal', message: 'Trailmap could not summarize this page.' },
   });
 }

@@ -13,7 +13,6 @@ type Entry = { document: SearchDocument; vector?: Int8Array | null };
 const CANDIDATES = 100;
 const BATCH_SIZE = 16;
 const SEMANTIC_FLOOR = 0.3;
-export const MAX_SEARCH_QUERY = 256;
 
 export function reciprocalRankFusion(rankings: readonly (readonly string[])[]): string[] {
   const scores = new Map<string, number>();

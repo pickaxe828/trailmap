@@ -1,42 +1,28 @@
-import { CHAT_SITE_IDS, type ChatSite } from '../capture/chat-sites';
+import { z } from 'zod';
+import { CHAT_SITE_IDS } from '../capture/chat-sites';
 import { validExpeditionMinutes } from '../segmentation/config';
 import type { RecordingState } from './policy';
-import type { ExpeditionThreshold } from './settings';
 
 export const RECORDING_MESSAGE = 'trailmap.recording';
 export const PASSWORD_STATUS_CHANGED = 'trailmap.passwordStatusChanged';
 export const TOGGLE_RECORDING_COMMAND = 'toggle-recording';
 
-export type RecordingRequest = { type: typeof RECORDING_MESSAGE } & (
-  | { action: 'status'; tabId?: number }
-  | { action: 'set-pause'; paused: boolean }
-  | { action: 'set-site'; tabId: number; host: string; skip: boolean }
-  | { action: 'edit-skip-list'; site: string; skip: boolean }
-  | { action: 'set-expedition-threshold'; threshold: ExpeditionThreshold; minutes: number }
-  | { action: 'set-use-my-notes'; enabled: boolean }
-  | { action: 'set-chat-capture'; site: ChatSite; enabled: boolean }
-  | { action: 'set-reddit-threads'; enabled: boolean }
-);
+const type = z.literal(RECORDING_MESSAGE);
+const tabId = z.number().refine(Number.isInteger);
+export const RecordingRequest = z.discriminatedUnion('action', [
+  z.object({ type, action: z.literal('status'), tabId: tabId.optional() }),
+  z.object({ type, action: z.literal('set-pause'), paused: z.boolean() }),
+  z.object({ type, action: z.literal('set-site'), tabId, host: z.string(), skip: z.boolean() }),
+  z.object({ type, action: z.literal('edit-skip-list'), site: z.string(), skip: z.boolean() }),
+  z.object({ type, action: z.literal('set-expedition-threshold'),
+    threshold: z.enum(['expeditionInactivityMinutes', 'topicSwitchMinutes']), minutes: z.number().refine(validExpeditionMinutes) }),
+  z.object({ type, action: z.literal('set-use-my-notes'), enabled: z.boolean() }),
+  z.object({ type, action: z.literal('set-chat-capture'), site: z.enum(CHAT_SITE_IDS), enabled: z.boolean() }),
+  z.object({ type, action: z.literal('set-reddit-threads'), enabled: z.boolean() }),
+]);
+export type RecordingRequest = z.infer<typeof RecordingRequest>;
 
 export type RecordingStatus = {
   paused: boolean;
   site?: { tabId: number; host: string; state: RecordingState; skipped: boolean; editable: boolean };
 };
-
-export function isRecordingRequest(value: unknown): value is RecordingRequest {
-  if (typeof value !== 'object' || value === null) return false;
-  const request = value as Record<string, unknown>;
-  if (request.type !== RECORDING_MESSAGE) return false;
-  switch (request.action) {
-    case 'status': return request.tabId === undefined || Number.isInteger(request.tabId);
-    case 'set-pause': return typeof request.paused === 'boolean';
-    case 'set-site': return Number.isInteger(request.tabId) && typeof request.host === 'string' && typeof request.skip === 'boolean';
-    case 'edit-skip-list': return typeof request.site === 'string' && typeof request.skip === 'boolean';
-    case 'set-expedition-threshold': return (request.threshold === 'expeditionInactivityMinutes' || request.threshold === 'topicSwitchMinutes') &&
-      validExpeditionMinutes(request.minutes);
-    case 'set-use-my-notes': return typeof request.enabled === 'boolean';
-    case 'set-chat-capture': return CHAT_SITE_IDS.includes(request.site as ChatSite) && typeof request.enabled === 'boolean';
-    case 'set-reddit-threads': return typeof request.enabled === 'boolean';
-    default: return false;
-  }
-}

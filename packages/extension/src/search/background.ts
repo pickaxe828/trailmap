@@ -1,15 +1,16 @@
 import type { TrailmapDb } from '../db/db';
 import { getEmbedder } from '../embeddings/background';
+import type { PageRouter } from '../page-messages/router';
+import { pageRequests } from '../page-messages/routes';
 import { observeSearchCorpus } from './corpus';
-import { MAX_SEARCH_QUERY, SearchIndex } from './index';
-import { SEARCH_MESSAGE, type SearchReply } from './messages';
+import { SearchIndex } from './index';
+import { MAX_SEARCH_QUERY, type SearchReply } from './messages';
 import { createOmnibox } from './omnibox';
 
-const JOURNAL_PATH = '/journal.html';
 const JOURNAL_LIMIT = 60;
 const SUGGESTION_LIMIT = 5;
 
-export function startSearch(db: TrailmapDb) {
+export function startSearch(router: PageRouter, db: TrailmapDb) {
   const index = new SearchIndex(getEmbedder());
   let ready: Promise<void> | undefined;
   function prepare() {
@@ -23,18 +24,14 @@ export function startSearch(db: TrailmapDb) {
   }
 
   const origin = chrome.runtime.getURL('/');
-  const journal = chrome.runtime.getURL(JOURNAL_PATH);
-  chrome.runtime.onMessage.addListener((message, sender, respond: (reply: SearchReply) => void) => {
-    if (message?.type !== SEARCH_MESSAGE || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
-        sender.url?.split(/[?#]/, 1)[0] !== journal || typeof message.query !== 'string' ||
-        message.query.length > MAX_SEARCH_QUERY || typeof message.hybrid !== 'boolean') return;
-    const query = message.query.trim();
-    void (async () => {
-      await prepare();
-      const results = message.hybrid ? await index.search(query, JOURNAL_LIMIT, 10_000) : index.keyword(query, JOURNAL_LIMIT);
-      respond({ results });
-    })().catch(() => respond({ error: true }));
-    return true;
+  router.register(pageRequests.search, {
+    ready: prepare,
+    async handle({ query, hybrid }): Promise<SearchReply> {
+      const text = query.trim();
+      const results = hybrid ? await index.search(text, JOURNAL_LIMIT, 10_000) : index.keyword(text, JOURNAL_LIMIT);
+      return { results };
+    },
+    onError: (): SearchReply => ({ error: true }),
   });
 
   const omnibox = createOmnibox(async (query) => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Visit } from '@trailmap/shared';
 import { openTrailmapDb } from '../db/db';
 import { createCorrections } from './corrections';
-import { CORRECTION_MESSAGE, isCorrectionRequest } from './messages';
+import { CORRECTION_MESSAGE, CorrectionRequest } from './messages';
 import { createCorrectionService } from './service';
 
 let db: ReturnType<typeof openTrailmapDb>;
@@ -93,8 +93,8 @@ test('a pending autosave cannot attach to a Visit after Forget or a change in pr
 });
 
 test('request validation rejects malformed messages', () => {
-  expect(isCorrectionRequest(req('split', { visitId: 'x' }))).toBe(true);
-  expect(isCorrectionRequest(req('split', {}))).toBe(false);
-  expect(isCorrectionRequest(req('merge', { intoId: 'a', fromId: 5 }))).toBe(false);
-  expect(isCorrectionRequest({ type: 'other', action: 'split', visitId: 'x' })).toBe(false);
+  expect(CorrectionRequest.safeParse(req('split', { visitId: 'x' })).success).toBe(true);
+  expect(CorrectionRequest.safeParse(req('split', {})).success).toBe(false);
+  expect(CorrectionRequest.safeParse(req('merge', { intoId: 'a', fromId: 5 })).success).toBe(false);
+  expect(CorrectionRequest.safeParse({ type: 'other', action: 'split', visitId: 'x' }).success).toBe(false);
 });

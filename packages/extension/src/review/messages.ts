@@ -1,4 +1,7 @@
+import { z } from 'zod';
+
 export const REVIEW_QUESTIONS_MESSAGE = 'trailmap.review.questions';
+export const ReviewQuestionsRequest = z.object({ type: z.literal(REVIEW_QUESTIONS_MESSAGE), conceptIds: z.array(z.string()) });
 
 export type ReviewQuestionsReply =
   /** `written` question cards were stored (0 when the model had nothing usable). */
@@ -11,6 +14,6 @@ export type ReviewQuestionsReply =
 
 /** Asks the background to write question cards for these concepts (from the Review page only). */
 export async function requestReviewQuestions(conceptIds: string[]): Promise<ReviewQuestionsReply> {
-  const reply: ReviewQuestionsReply | undefined = await chrome.runtime.sendMessage({ type: REVIEW_QUESTIONS_MESSAGE, conceptIds });
+  const reply: ReviewQuestionsReply | undefined = await chrome.runtime.sendMessage({ type: REVIEW_QUESTIONS_MESSAGE, conceptIds } satisfies z.input<typeof ReviewQuestionsRequest>);
   return reply ?? { status: 'error', code: 'internal' };
 }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ErrorCode } from '@trailmap/shared';
 
 export const SUMMARIZE_PAGE = 'trailmap.summarizePage';
-export const SIDE_PANEL_PATH = '/sidepanel.html';
+export const SummarizePageRequest = z.literal(SUMMARIZE_PAGE);
 
 export const PageSummary = z.strictObject({
   summary: z.string(),

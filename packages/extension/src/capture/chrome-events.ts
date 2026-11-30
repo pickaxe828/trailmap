@@ -13,9 +13,11 @@ import type {
   NavTransitionType,
 } from './events';
 import { WINDOW_ID_NONE } from './events';
-import { isPageContentMessage, isPageVisibilityMessage, OPEN_AI_CITATION } from './page-messages';
+import { isPageContentMessage, isPageVisibilityMessage } from './page-messages';
 import type { VisitRecorder } from './recorder';
 import { RECORDER_STATE_KEY, type RecorderState, type RecorderStateStore } from './state-store';
+import type { PageRouter } from '../page-messages/router';
+import { pageRequests } from '../page-messages/routes';
 import { isActiveDocument } from '../platform/browser';
 
 /** Session storage shares the browser lifetime of the tab IDs in RecorderState. */
@@ -67,15 +69,9 @@ async function passwordFrame(tabId: number, documentId: string, h: BrowserEventH
 }
 
 /** Detail links open normal web tabs, with the same capture rules as other links. */
-export function startAiCitationLinks(recorder: VisitRecorder) {
-  chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-    if (!message || typeof message !== 'object') return;
-    const { type, visitId, url, background } = message as Record<string, unknown>;
-    if (type !== OPEN_AI_CITATION || typeof visitId !== 'string' || typeof url !== 'string' || sender.frameId !== 0 ||
-        sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('/expedition.html')) return;
-    const destination = URL.parse(url);
-    if (!destination || !/^https?:$/.test(destination.protocol) || destination.username || destination.password) return;
-    void (async () => {
+export function startAiCitationLinks(router: PageRouter, recorder: VisitRecorder) {
+  router.register(pageRequests.citation, {
+    async handle({ visitId, url, background }) {
       const tab = await chrome.tabs.create({ active: background !== true });
       if (tab.id === undefined) return;
       try {
@@ -87,8 +83,8 @@ export function startAiCitationLinks(recorder: VisitRecorder) {
       } catch {
         await chrome.tabs.remove(tab.id).catch(() => {});
       }
-    })().then(() => respond(), () => respond());
-    return true;
+    },
+    onError: () => undefined,
   });
 }
 

@@ -1,4 +1,7 @@
+import { z } from 'zod';
+
 export const DIGEST_MESSAGE = 'trailmap.digest.generate';
+export const DigestRequest = z.object({ type: z.literal(DIGEST_MESSAGE) });
 
 export type DigestReply =
   /** A model job was queued; the digest appears in the Journal when it is written. */
@@ -8,6 +11,6 @@ export type DigestReply =
   | { status: 'paused' };
 
 export async function generateDigest(): Promise<DigestReply> {
-  const reply: DigestReply | undefined = await chrome.runtime.sendMessage({ type: DIGEST_MESSAGE });
+  const reply: DigestReply | undefined = await chrome.runtime.sendMessage({ type: DIGEST_MESSAGE } satisfies z.input<typeof DigestRequest>);
   return reply ?? { status: 'nothing' };
 }

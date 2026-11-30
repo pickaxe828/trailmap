@@ -4,8 +4,8 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
-import { MAX_SEARCH_QUERY, type SearchKind, type SearchResult } from '../../search/index';
-import { searchJournal } from '../../search/messages';
+import type { SearchKind, SearchResult } from '../../search/index';
+import { MAX_SEARCH_QUERY, searchJournal } from '../../search/messages';
 import { JOURNAL_SEARCH_PARAM } from '../../ui/TrailmapShell';
 
 const groups: [SearchKind, string][] = [['page', 'Pages'], ['concept', 'Concepts'], ['note', 'Notes']];

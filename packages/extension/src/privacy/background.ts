@@ -3,7 +3,9 @@ import { REDDIT_TAB_PATTERNS } from '../capture/forum';
 import { RESCREEN_CHAT_MESSAGE } from '../capture/page-messages';
 import type { VisitRecorder } from '../capture/recorder';
 import type { PrivacyForgetIntent } from '../corrections/forget-intent';
-import { isRecordingRequest, PASSWORD_STATUS_CHANGED, TOGGLE_RECORDING_COMMAND, type RecordingStatus } from './messages';
+import type { PageRouter } from '../page-messages/router';
+import { pageRequests } from '../page-messages/routes';
+import { PASSWORD_STATUS_CHANGED, TOGGLE_RECORDING_COMMAND, type RecordingRequest, type RecordingStatus } from './messages';
 import { chatCaptureAllowed, recordingState, siteKey, type RecordingSettings, type RecordingState } from './policy';
 import { readRecordingSettings, saveRecordingSettings } from './settings';
 
@@ -104,6 +106,41 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (intent
     return { paused, site: { tabId, host, state: stateFor(tab), skipped, editable } };
   }
 
+  async function handle(input: RecordingRequest): Promise<RecordingStatus | boolean> {
+    switch (input.action) {
+      case 'status': return getStatus(input.tabId);
+      case 'set-pause': await changeSettings((current) => ({ ...current, paused: input.paused })); return true;
+      case 'set-site': {
+        const { site } = await getStatus(input.tabId);
+        if (!site?.editable || site.host !== input.host) return false;
+        await setSiteSkipped(site.host, input.skip);
+        return true;
+      }
+      case 'set-expedition-threshold':
+        await changeSettings((current) => ({ ...current, [input.threshold]: input.minutes }));
+        return true;
+      case 'set-use-my-notes':
+        await changeSettings((current) => ({ ...current, useMyNotes: input.enabled }));
+        return true;
+      case 'set-chat-capture':
+        await changeSettings((current) => ({ ...current, chatCapture: { ...current.chatCapture, [input.site]: input.enabled } }),
+          input.enabled ? undefined : { kind: 'chat-opt-out' });
+        return true;
+      case 'set-reddit-threads':
+        await changeSettings((current) => ({ ...current, redditThreads: input.enabled }),
+          input.enabled ? undefined : { kind: 'reddit-opt-out' });
+        return true;
+      case 'edit-skip-list': {
+        const value = input.site.trim();
+        const url = URL.parse(value.includes('://') ? value : `https://${value}`);
+        const host = siteKey(url?.href);
+        if (!host || host.includes('*') || url?.username || url?.password) return false;
+        await setSiteSkipped(host, input.skip);
+        return true;
+      }
+    }
+  }
+
   return {
     ready,
     refreshBadges,
@@ -115,7 +152,7 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (intent
       void refreshBadge(tabId).catch(() => {});
       void chrome.runtime.sendMessage({ type: PASSWORD_STATUS_CHANGED }).catch(() => {});
     },
-    start(visitRecorder: VisitRecorder) {
+    start(router: PageRouter, visitRecorder: VisitRecorder) {
       recorder = visitRecorder;
       chrome.commands.onCommand.addListener((command) => {
         if (command === TOGGLE_RECORDING_COMMAND) {
@@ -127,52 +164,7 @@ export function createRecordingPrivacy(unseenNotes: () => number, purge: (intent
         // Chrome resets per-tab action badges on navigation.
         if (change.url || change.status) void refreshBadge(tabId).catch(() => {});
       });
-      const panel = chrome.runtime.getURL('/sidepanel.html');
-      const settingsPages = new Set(['/onboarding.html', '/settings.html'].map((path) => chrome.runtime.getURL(path)));
-      chrome.runtime.onMessage.addListener((input: unknown, sender, reply) => {
-        if (sender.id !== chrome.runtime.id || !isRecordingRequest(input)) return;
-        const page = sender.url?.split(/[?#]/, 1)[0];
-        if (!page) return;
-        const fromSettings = settingsPages.has(page);
-        if (page !== panel && !fromSettings) return;
-        if ((input.action === 'edit-skip-list' || input.action === 'set-expedition-threshold' || input.action === 'set-use-my-notes' || input.action === 'set-chat-capture' || input.action === 'set-reddit-threads') && !fromSettings) return;
-        if (fromSettings && (input.action === 'set-site' || (input.action === 'status' && input.tabId !== undefined))) return;
-        void (async () => {
-          switch (input.action) {
-            case 'status': return getStatus(input.tabId);
-            case 'set-pause': await changeSettings((current) => ({ ...current, paused: input.paused })); return true;
-            case 'set-site': {
-              const { site } = await getStatus(input.tabId);
-              if (!site?.editable || site.host !== input.host) return false;
-              await setSiteSkipped(site.host, input.skip);
-              return true;
-            }
-            case 'set-expedition-threshold':
-              await changeSettings((current) => ({ ...current, [input.threshold]: input.minutes }));
-              return true;
-            case 'set-use-my-notes':
-              await changeSettings((current) => ({ ...current, useMyNotes: input.enabled }));
-              return true;
-            case 'set-chat-capture':
-              await changeSettings((current) => ({ ...current, chatCapture: { ...current.chatCapture, [input.site]: input.enabled } }),
-                input.enabled ? undefined : { kind: 'chat-opt-out' });
-              return true;
-            case 'set-reddit-threads':
-              await changeSettings((current) => ({ ...current, redditThreads: input.enabled }),
-                input.enabled ? undefined : { kind: 'reddit-opt-out' });
-              return true;
-            case 'edit-skip-list': {
-              const value = input.site.trim();
-              const url = URL.parse(value.includes('://') ? value : `https://${value}`);
-              const host = siteKey(url?.href);
-              if (!host || host.includes('*') || url?.username || url?.password) return false;
-              await setSiteSkipped(host, input.skip);
-              return true;
-            }
-          }
-        })().then(reply, () => reply(false));
-        return true;
-      });
+      router.register(pageRequests.privacy, { handle, onError: () => false });
       void refreshBadges().catch(() => {});
     },
   };

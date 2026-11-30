@@ -7,7 +7,8 @@ import { llmTaskGroup } from '@trailmap/shared';
 import { useEffect, useState } from 'react';
 import type { TrailmapDb } from '../../db/db';
 import { MODEL_JOB_LABELS, modelFailureMessage } from '../../jobs/labels';
-import { canRetryModelJob, isModelJob, MODEL_JOB_KINDS, RETRY_MODEL_JOBS, type Job, type ModelJobKind, type QueueHold } from '../../jobs/types';
+import { RETRY_MODEL_JOBS, type RetryModelJobsReply, type RetryModelJobsRequest } from '../../jobs/messages';
+import { canRetryModelJob, isModelJob, MODEL_JOB_KINDS, type Job, type ModelJobKind, type QueueHold } from '../../jobs/types';
 import { useJournalData } from '../../journal/data';
 import { onModelRoutesChanged, readModelRoutes, type ModelRoutes } from '../../llm/settings';
 
@@ -39,7 +40,7 @@ function JobGroup({ kind, jobs, hold, ready }: { kind: ModelJobKind; jobs: Job[]
   async function retry() {
     setFeedback('');
     try {
-      const reply: { queued: number } = await chrome.runtime.sendMessage({ type: RETRY_MODEL_JOBS, kind });
+      const reply: RetryModelJobsReply = await chrome.runtime.sendMessage({ type: RETRY_MODEL_JOBS, kind } satisfies RetryModelJobsRequest);
       if (reply.queued) return;
     } catch { /* The worker may be restarting. */ }
     setFeedback('No jobs could be retried. Check whether they are waiting for access or already running.');
