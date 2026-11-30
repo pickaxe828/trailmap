@@ -13,6 +13,7 @@ import { isFirefox } from '../../platform/browser';
 import { PrivacySettings } from '../../privacy/PrivacySettings';
 import type { TrailmapDb } from '../../db/db';
 import { useLiveData } from '../../expeditions/data';
+import { ToursSettings } from '../../onboarding/ToursSettings';
 import { HistoryImportSettings } from '../../ui/HistoryImportSettings';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { ExportSettings } from '../../vault/ExportSettings';
@@ -25,7 +26,7 @@ import { SentToModelLog } from './SentToModelLog';
 const sections = [
   ['privacy', 'Privacy'], ['companion', 'Companion'], ['model-providers', 'Model providers'],
   ['review', 'Review'], ['obsidian', 'Obsidian sync'], ['history-import', 'History import'], ['exports', 'Exports'],
-  ['sent-to-model', 'Sent-to-model log'], ['diagnostics', 'Diagnostics'],
+  ['sent-to-model', 'Sent-to-model log'], ['tours', 'Tours'], ['diagnostics', 'Diagnostics'],
 ] as const;
 
 type Section = typeof sections[number][0];
@@ -120,6 +121,7 @@ export function App() {
     'history-import': <HistoryImportSettings />,
     exports: <ExportSettings />,
     'sent-to-model': <SentToModelLog />,
+    tours: <ToursSettings />,
     diagnostics: <CaptureDiagnostics />,
   } satisfies Record<Section, ReactNode>;
 

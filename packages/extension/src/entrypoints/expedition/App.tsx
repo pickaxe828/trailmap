@@ -11,6 +11,7 @@ import { readExpedition, useLiveData } from '../../expeditions/data';
 import { formatExpeditionDate } from '../../expeditions/links';
 import { useExpeditionsCorrection } from '../../expeditions/useExpeditionsCorrection';
 import { TrailGraphView } from '../../trail/TrailGraphView';
+import { useTour } from '../../onboarding/useTour';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { CorrectionDialog, type ExpeditionCorrection } from './CorrectionDialog';
 import { FieldNotesPane } from './FieldNotesPane';
@@ -33,6 +34,7 @@ export function App() {
   const [selected, setSelected] = useState<string | undefined>(() => new URLSearchParams(location.search).get('stop') ?? undefined);
   const [action, setAction] = useState<ExpeditionCorrection>();
   const classification = useExpeditionsCorrection();
+  const tour = useTour('expedition', { ready: !!review });
   const canMove = !!review?.alternatives.length;
   const graphActions = useMemo(() => review ? {
     summaries: review.summaries, onSelect: setSelected, onDragVisit: canMove ? dragVisit : undefined,
@@ -68,7 +70,7 @@ export function App() {
       {result && !result.error && !expedition && <Text>This expedition no longer exists.</Text>}
       {review && (
         <VStack gap={4} className="lg:grid! lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <VStack as="section" aria-label="Expedition trail" gap={2} className="min-w-0">
+          <VStack as="section" aria-label="Expedition trail" gap={2} className="min-w-0" data-tour="trail">
             <Heading level={2}>Trail</Heading>
             <Text type="supporting">Select a stop to review it. Dashed lines lead to skipped pages.</Text>
             {review.graph.nodes.length > 0 ? (
@@ -90,12 +92,13 @@ export function App() {
             )}
             {selected && <StopDetails review={review} selected={selected} onSelect={setSelected}
               onMove={canMove ? move : undefined} onClose={() => setSelected(undefined)} />}
-            <Card padding={4}><MyNotesPane key={`mine-${review.expedition.id}`} expedition={review.expedition} /></Card>
-            <Card padding={4}><FieldNotesPane key={review.expedition.id} expedition={review.expedition} /></Card>
+            <VStack data-tour="my-notes"><Card padding={4}><MyNotesPane key={`mine-${review.expedition.id}`} expedition={review.expedition} /></Card></VStack>
+            <VStack data-tour="field-notes"><Card padding={4}><FieldNotesPane key={review.expedition.id} expedition={review.expedition} /></Card></VStack>
           </VStack>
           {action && <CorrectionDialog review={review} action={action} onClose={() => setAction(undefined)} />}
         </VStack>
       )}
+      {tour.element}
     </TrailmapShell>
   );
 }

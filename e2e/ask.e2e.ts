@@ -20,7 +20,7 @@ test('Ask answers from a captured Page with a citation, logs one model call, and
 
   const expeditionsPage = await openExtensionPage('expeditions.html');
   await expeditionsPage.setViewportSize({ width: 1280, height: 800 });
-  await expeditionsPage.getByRole('textbox', { name: 'Ask your trails' }).fill('How do tombstones mark deleted items?');
+  await expeditionsPage.getByRole('textbox', { name: 'Ask your Expeditions' }).fill('How do tombstones mark deleted items?');
   await expeditionsPage.getByRole('button', { name: 'Ask', exact: true }).click();
   await expect(expeditionsPage.getByText('Tombstones mark deleted items so every replica can see the deletion.')).toBeVisible();
   const source = expeditionsPage.getByRole('link', { name: 'Fixture article Page' });
@@ -35,9 +35,9 @@ test('Ask answers from a captured Page with a citation, logs one model call, and
   }
 
   // The unrelated question never reaches the model: there is nothing to send, so nothing is logged.
-  await expeditionsPage.getByRole('textbox', { name: 'Ask your trails' }).fill('What is the capital of France?');
+  await expeditionsPage.getByRole('textbox', { name: 'Ask your Expeditions' }).fill('What is the capital of France?');
   await expeditionsPage.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(expeditionsPage.getByText('Nothing in your trails answers this.')).toBeVisible();
+  await expect(expeditionsPage.getByText('Nothing in your Expeditions answers this.')).toBeVisible();
   expect(await asks()).toHaveLength(1);
   for (const scheme of ['light', 'dark'] as const) {
     await expeditionsPage.emulateMedia({ colorScheme: scheme });

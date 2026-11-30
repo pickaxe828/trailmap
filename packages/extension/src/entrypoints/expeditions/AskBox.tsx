@@ -6,7 +6,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useEffect, useRef, useState } from 'react';
-import { askFromTrails, MAX_ASK_QUESTION, NOTHING_IN_YOUR_TRAILS, type AskReply } from '../../ask/messages';
+import { askFromTrails, MAX_ASK_QUESTION, NOTHING_IN_YOUR_EXPEDITIONS, type AskReply } from '../../ask/messages';
 
 const ASK_PARAM = 'ask';
 
@@ -34,18 +34,18 @@ export function AskBox() {
   useEffect(() => { if (question.trim()) void submit(); }, []);
 
   return (
-    <VStack as="section" aria-label="Ask" gap={2}>
+    <VStack as="section" aria-label="Ask" gap={2} data-tour="ask">
       <form className="w-full" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <HStack gap={2} align="end" width="100%">
-          <TextInput width="100%" label="Ask your trails" placeholder="Ask a question about what you have read" value={question}
+          <TextInput width="100%" label="Ask your Expeditions" placeholder="Ask a question about what you have read" value={question}
             onChange={(value) => setQuestion(value.slice(0, MAX_ASK_QUESTION))} autoComplete="off" enterKeyHint="send" />
           <Button type="submit" className="shrink-0 whitespace-nowrap" label="Ask" variant="primary" isLoading={pending} isDisabled={!question.trim()} />
         </HStack>
       </form>
       <Text type="supporting">Sends passages from pages you may share with your model provider, once per question. Type “tm ?” in the address bar to ask from there.</Text>
       <VStack aria-live="polite" gap={2}>
-        {pending && <Text role="status" type="supporting">Reading your trails…</Text>}
-        {reply?.status === 'nothing' && <Text role="status">{NOTHING_IN_YOUR_TRAILS}</Text>}
+        {pending && <Text role="status" type="supporting">Reading your Expeditions…</Text>}
+        {reply?.status === 'nothing' && <Text role="status">{NOTHING_IN_YOUR_EXPEDITIONS}</Text>}
         {reply?.status === 'error' && <Text role="alert">{reply.message}</Text>}
         {reply?.status === 'answered' && (
           <VStack gap={3}>

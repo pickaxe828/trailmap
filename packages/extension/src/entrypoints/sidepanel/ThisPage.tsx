@@ -26,7 +26,7 @@ export function ThisPage({ visitId, aiModeWaiting }: { visitId: string | null; a
   const read = useCallback((db: TrailmapDb) => visitId ? readCurrentPage(db, visitId) : Promise.resolve(undefined), [visitId]);
   const current = useLiveData(read)?.data;
   return (
-    <VStack as="section" aria-label="This page" gap={2}>
+    <VStack as="section" aria-label="This page" gap={2} data-tour="this-page">
       <Heading level={2}>This page</Heading>
       {current ? <CurrentPage key={current.visit.id} {...current} /> : (
         <Text type="supporting">{aiModeWaiting
@@ -52,10 +52,10 @@ function CurrentPage({ visit, expedition, page }: NonNullable<Awaited<ReturnType
         )}
       </VStack>
       {expedition ? (
-        <NoteEditor key={expedition.id} label="My notes" stored={expedition.myNotes ?? ''} limit={Math.max(MY_NOTES_LIMIT, expedition.myNotes?.length ?? 0)}
+        <VStack data-tour="my-notes"><NoteEditor key={expedition.id} label="My notes" stored={expedition.myNotes ?? ''} limit={Math.max(MY_NOTES_LIMIT, expedition.myNotes?.length ?? 0)}
           save={async (text, sessionId) => await correct('my-notes', {
             expeditionId: expedition.id, text, edit: { sessionId, visitId: visit.id },
-          }) === true} />
+          }) === true} /></VStack>
       ) : <Text type="supporting">My notes appear once this page is part of an Expedition.</Text>}
       {page?.summary && page.enrichedAt !== null && <PageSummary summary={page.summary} takeaways={page.takeaways} />}
     </>

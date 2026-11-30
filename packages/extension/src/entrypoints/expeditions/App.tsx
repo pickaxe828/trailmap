@@ -20,6 +20,8 @@ import { expeditionsDateSections, type ExpeditionsDateSection } from '../../expe
 import { useExpeditionsCorrection } from '../../expeditions/useExpeditionsCorrection';
 import { sessionEnd } from '../../threads/model';
 import { expeditionsCardTime, readExpeditionsResearch } from '../../threads/read';
+import { ExampleExpeditions } from '../../onboarding/ExampleExpeditions';
+import { useTour } from '../../onboarding/useTour';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { AskBox } from './AskBox';
 import { DigestSection } from './DigestSection';
@@ -40,14 +42,16 @@ function DateSection<T>({ section, renderCard, renderNonLearning }: {
   section: ExpeditionsDateSection<T, Expedition>; renderCard: (item: T) => ReactNode; renderNonLearning: (item: Expedition) => ReactNode;
 }) {
   const id = useId();
-  const heading = <Heading level={3} id={id}>{section.label} ({section.items.length})</Heading>;
+  const heading = <Heading level={3} id={id}>{section.items.length > 0 ? `${section.label} (${section.items.length})` : section.label}</Heading>;
   const body = (
     <>
       {section.items.length > 0 && <Cards items={section.items} renderCard={renderCard} />}
       {section.nonLearning.length > 0 && (
-        <Collapsible defaultIsOpen={false} trigger={<Heading level={4}>Non-learning ({section.nonLearning.length})</Heading>}>
-          <VStack paddingBlockStart={2}><Cards items={section.nonLearning} renderCard={renderNonLearning} /></VStack>
-        </Collapsible>
+        <VStack data-tour="non-learning">
+          <Collapsible defaultIsOpen={false} trigger={<Heading level={4}>Non-learning ({section.nonLearning.length})</Heading>}>
+            <VStack paddingBlockStart={2}><Cards items={section.nonLearning} renderCard={renderNonLearning} /></VStack>
+          </Collapsible>
+        </VStack>
       )}
     </>
   );
@@ -68,8 +72,12 @@ export function App() {
   const sections = useMemo(() => expeditionsDateSections(result?.data?.items ?? [], expeditionsCardTime,
     result?.data?.nonLearning ?? [], sessionEnd, Date.now(), localTimeZone()), [result?.data]);
   const recent = useLiveData(readRecentChanges)?.data ?? [];
-  const digest = useLiveData(readDigestPanel)?.data;
+  const digestResult = useLiveData(readDigestPanel);
+  const digest = digestResult?.data;
+  const digestLoaded = digestResult !== undefined;
   const { run, busy, feedback } = useExpeditionsCorrection();
+  const emptyPage = !!result?.data && !items.length && !nonLearning.length;
+  const tour = useTour('expeditions', { ready: !!result?.data && !!digestLoaded, empty: emptyPage });
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
   const selectButton = useRef<HTMLButtonElement>(null);
@@ -126,7 +134,7 @@ export function App() {
   });
   const cardInteraction = { selecting, busy, toggle, run: apply };
   function expeditionCard(expedition: Expedition, suggestion?: Parameters<typeof SuggestionRows>[0]['group']) {
-    return <OrganiseCard key={expedition.id} id={expedition.id} title={expedition.title} href={expeditionHref(expedition.id)} {...cardInteraction}
+    return <OrganiseCard key={expedition.id} tour="expedition-card" id={expedition.id} title={expedition.title} href={expeditionHref(expedition.id)} {...cardInteraction}
       checked={selection.includes(expedition.id)} canDrag={expedition.endedAt !== null}
       dropChoices={(source) => dropChoices(source, [expedition])}
       suggestions={<SuggestionRows expedition={expedition} group={suggestion} merges={merges?.get(expedition.id)} busy={busy} run={run} />}>
@@ -140,7 +148,8 @@ export function App() {
       <ExpeditionsSearch regionRef={searchRegion} ask={<AskBox />}>
         {!result && <Text>Loading your Expeditions…</Text>}
         {result?.error && <Text role="alert">Could not load your expeditions. Try reloading the page.</Text>}
-        {result?.data && !items.length && !nonLearning.length && <Text>Your expeditions will appear here as you browse.</Text>}
+        {emptyPage && <Text>Your expeditions will appear here as you browse.</Text>}
+        {tour.examples && <ExampleExpeditions />}
         {digest && <DigestSection digests={digest.digests} working={digest.working} />}
         <RecentChanges changes={recent} busy={busy} undo={(id) => void run({ action: 'undo', correctionId: id })} />
         {(items.length > 0 || nonLearning.length > 0) && (
@@ -169,7 +178,7 @@ export function App() {
             {sections.map((section) => <DateSection key={section.key} section={section}
               renderNonLearning={(expedition) => expeditionCard(expedition)}
               renderCard={(item) => item.kind === 'expedition' ? expeditionCard(item.expedition, item.suggestion) : (
-                <OrganiseCard key={item.thread.id} id={item.thread.id} title={item.thread.title} href={threadHref(item.thread.id)} {...cardInteraction}
+                <OrganiseCard key={item.thread.id} tour="thread-card" id={item.thread.id} title={item.thread.title} href={threadHref(item.thread.id)} {...cardInteraction}
                   checked={selection.includes(item.thread.id)} canDrag={false}
                   dropChoices={(source) => dropChoices(source, item.members, item.thread.id)}>
                   <ThreadCardContent thread={item.thread} count={item.members.length} />
@@ -178,6 +187,7 @@ export function App() {
           </VStack>
         )}
       </ExpeditionsSearch>
+      {tour.element}
     </TrailmapShell>
   );
 }

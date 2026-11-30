@@ -9,8 +9,9 @@ import type { OrganisationPlan } from '../../expeditions/organise';
 const dragType = 'application/x-trailmap-expedition';
 export type DropChoice = { label: string; plan: OrganisationPlan };
 
-export function OrganiseCard({ id, title, href, children, suggestions, selecting, checked, busy, toggle, canDrag, dropChoices, run }: {
-  id: string; title: string; href: string; children: ReactNode; suggestions?: ReactNode; selecting: boolean; checked: boolean;
+export function OrganiseCard({ tour, id, title, href, children, suggestions, selecting, checked, busy, toggle, canDrag, dropChoices, run }: {
+  /** `data-tour` value, so the Expeditions tour can point at a real card. */
+  tour?: string; id: string; title: string; href: string; children: ReactNode; suggestions?: ReactNode; selecting: boolean; checked: boolean;
   busy: boolean; toggle: (id: string) => void; canDrag: boolean;
   dropChoices: (source: string) => DropChoice[]; run: (plan: OrganisationPlan) => Promise<boolean>;
 }) {
@@ -19,7 +20,7 @@ export function OrganiseCard({ id, title, href, children, suggestions, selecting
   const [source, setSource] = useState<string>();
   const choices = source ? dropChoices(source) : [];
   return (
-    <VStack gap={2} className="h-full min-w-0">
+    <VStack gap={2} data-tour={tour} className="h-full min-w-0">
       {selecting && <CheckboxInput label={`Select ${title}`} value={checked} isDisabled={busy} onChange={() => toggle(id)} />}
       <VStack as="article" ref={setAnchor} draggable={canDrag && !busy} className={canDrag ? 'min-h-0 flex-1 cursor-grab' : 'min-h-0 flex-1'}
         onClickCapture={(event) => {

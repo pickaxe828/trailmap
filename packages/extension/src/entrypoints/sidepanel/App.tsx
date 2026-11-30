@@ -8,6 +8,7 @@ import { RecordingControls } from '../../privacy/RecordingControls';
 import { readPickingUp } from '../../threads/picking-up';
 import { useLiveTrail } from '../../trail/useLiveTrail';
 import { ModelJobAttention } from '../../ui/ModelJobAttention';
+import { useTour } from '../../onboarding/useTour';
 import { TrailmapNavigation } from '../../ui/TrailmapNavigation';
 import { AiNotesStatus } from './AiNotesStatus';
 import { LiveTrail } from './LiveTrail';
@@ -23,6 +24,7 @@ export function App() {
   const trail = useLiveTrail();
   const companion = useCompanionStatus();
   const { visitId: currentVisitId, aiModeWaiting } = useCurrentVisit(trail);
+  const tour = useTour('sidepanel', { ready: !!trail });
   const expeditionId = trail?.open.find(({ visits }) => visits.some((visit) =>
     visit.id === currentVisitId && !visit.privacyBlocked,
   ))?.expedition.id;
@@ -37,10 +39,12 @@ export function App() {
         <AiNotesStatus />
         <CompanionAttention status={companion} />
         <ThisPage visitId={currentVisitId} aiModeWaiting={aiModeWaiting} />
-        {trail && trail.open.length === 0 && trail.today.length === 0 && (
-          <Text type="supporting">Your trail will appear here as you browse.</Text>
-        )}
-        {trail && <LiveTrail trail={trail} currentVisitId={currentVisitId} priorReads={pickingUp?.priorReads} />}
+        <VStack gap={2} data-tour="live-trail">
+          {trail && trail.open.length === 0 && trail.today.length === 0 && (
+            <Text type="supporting">Your trail will appear here as you browse.</Text>
+          )}
+          {trail && <LiveTrail trail={trail} currentVisitId={currentVisitId} priorReads={pickingUp?.priorReads} />}
+        </VStack>
         {pickingUp && <PickingUpCard {...pickingUp} />}
         <RecordingControls />
         {companion.state === 'connected' && (
@@ -51,6 +55,7 @@ export function App() {
         )}
         {trail && <FieldNotes expeditions={trail.finished} />}
       </VStack>
+      {tour.element}
     </VStack>
   );
 }
