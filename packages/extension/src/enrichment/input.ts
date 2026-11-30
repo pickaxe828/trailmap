@@ -1,7 +1,6 @@
 import type { Expedition, Highlight, Page, Visit } from '@trailmap/shared';
 import { PAGE_TEXT_BYTE_LIMIT } from '../capture/page-messages';
-import { forumSiteOf } from '../capture/forum';
-import { youtubeWatchId } from '../capture/youtube';
+import { sourceKind } from '../capture/source-kind';
 import { pageCapture } from '../privacy/page-source';
 import { eligibleMetadata, type RecordingSettings } from '../privacy/policy';
 import { modelSources } from '../privacy/sources';
@@ -29,11 +28,11 @@ export function buildEnrichmentInput({ visit, page, highlights, sourceVisit, exp
   // even that metadata from a skipped/private Visit or one we can't identify.
   const question = expedition?.rootVisitId && root?.id === expedition.rootVisitId && eligibleMetadata(root, settings)
     ? expedition.drivingQuestion || expedition.title : null;
+  const contentKind = visit.aiConversation ? 'ai_conversation' : sourceKind(visit).contentKind;
   const input = {
     title: cap(visit.title || new URL(page.canonicalUrl).hostname, 768),
     url: visit.aiConversation ? visit.url : page.canonicalUrl,
-    ...(visit.aiConversation ? { contentKind: 'ai_conversation' as const } : youtubeWatchId(visit.url) ? { contentKind: 'video' as const }
-      : visit.pdf ? { contentKind: 'pdf' as const } : forumSiteOf(visit.url) ? { contentKind: 'forum' as const } : {}),
+    ...(contentKind ? { contentKind } : {}),
     text: cap(capture.text, PAGE_TEXT_BYTE_LIMIT),
     highlights: highlights.filter((item) => item.visitId === visit.id && (!item.canonicalUrl || item.canonicalUrl === page.canonicalUrl))
       .slice(0, 10).map(({ text }) => ({ text: cap(text, 800), important: true })),

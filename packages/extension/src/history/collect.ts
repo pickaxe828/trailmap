@@ -36,6 +36,7 @@ export async function collectHistory(history: HistoryApi, { start, end, shouldRe
       return;
     }
     for (const { url, title } of results) {
+      // History cannot reconstruct a typed conversation. The remaining pages are metadata only, regardless of kind.
       if (url && !pages.has(url) && !chatSiteOf(url) && shouldRecord(url) && shouldRecord(canonicalizeUrl(url))) pages.set(url, title ?? '');
     }
   }
@@ -44,7 +45,7 @@ export async function collectHistory(history: HistoryApi, { start, end, shouldRe
   const stops = new Map<string, HistoryStop & { referrer: string }>();
   for (const [url, title] of pages) {
     signal.throwIfAborted();
-    if (!shouldRecord(url) || chatSiteOf(url) || googleSearchSurface(url) === 'ai-mode') continue;
+    if (!shouldRecord(url) || googleSearchSurface(url) === 'ai-mode') continue;
     const canonicalUrl = canonicalizeUrl(url);
     const visits = await history.getVisits({ url });
     signal.throwIfAborted();

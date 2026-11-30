@@ -5,16 +5,16 @@ import { enqueuePageEnrichment } from '../enrichment/enqueue';
 import { aiEngagement, conversationPage, mergeAiTurn, pendingAiTurns } from './ai-conversation';
 import { addAiModeOutcomes } from './ai-mode-stats';
 import { canonicalizeUrl } from './canonical';
-import { CHAT_SITES, chatConversationUrl, chatSiteOf, isNewChatUrl } from './chat-sites';
+import { CHAT_SITES, chatConversationUrl, chatSiteOf, isNewChatUrl, type ChatSite } from './chat-sites';
 import { AI_QUESTION_LIMIT, normalizeQuestion } from './google-ai-mode';
-import { scoreEngagement, scorePdfEngagement, scoreVideoEngagement } from './engagement';
-import { youtubeWatchId } from './youtube';
+import { scoreEngagement } from './engagement';
 import { WINDOW_ID_NONE, type BrowserEventHandlers, type BrowserEventSource, type NavigationEvent, type PageContentEvent } from './events';
 import type { AiCapture, PageContentReply } from './page-messages';
 import { newPage } from './pages';
 import { isPdfUrl, type PdfText } from './pdf';
 import { hashText } from './page-text';
 import { googleSearchSurface, parseSearchQuery } from './search';
+import { sourceKind } from './source-kind';
 import { emptyRecorderState, type RecorderState, type RecorderStateStore } from './state-store';
 
 export type VisitChange =
@@ -271,14 +271,12 @@ export class VisitRecorder {
   }
 
   private async updateEngagement(visit: Visit, changes: Partial<Pick<Visit, 'activeMs' | 'lastActiveAt' | 'scrollDepth' | 'watchMs'>>, interacted = false) {
-    const engagement = visit.aiConversation
-      ? aiEngagement(changes.activeMs ?? visit.activeMs, visit.engagement === 'read' ? 2 : 1)
-      : youtubeWatchId(visit.url)
-        ? scoreVideoEngagement(changes.watchMs ?? visit.watchMs ?? 0, interacted || visit.engagement === 'read')
-        : visit.pdf
-        ? scorePdfEngagement(changes.activeMs ?? visit.activeMs)
-        : scoreEngagement(changes.activeMs ?? visit.activeMs, changes.scrollDepth ?? visit.scrollDepth,
-          interacted || visit.engagement === 'read');
+    const source = visit.aiConversation ? undefined : sourceKind(visit);
+    if (changes.watchMs !== undefined && !source?.video) return;
+    const metrics = { ...visit, ...changes };
+    const engagement = source
+      ? source.score(metrics, interacted || visit.engagement === 'read')
+      : aiEngagement(metrics.activeMs, visit.engagement === 'read' ? 2 : 1);
     const { db, now } = this.options;
     if (engagement !== visit.engagement) {
       await db.transaction('rw', db.visits, db.pages, db.jobs, async () => {
@@ -322,12 +320,12 @@ export class VisitRecorder {
   }
 
   /** Opt-in conversation capture for a real chat page. Closed unless the privacy policy says otherwise. */
-  private chatAllowed(url: string): boolean {
-    return !!chatSiteOf(url) && (this.options.shouldCaptureChat?.(url) ?? false);
+  private chatAllowed(url: string, chat = chatSiteOf(url)): boolean {
+    return !!chat && (this.options.shouldCaptureChat?.(url) ?? false);
   }
 
-  private pageAllowed(url: string): boolean {
-    return chatSiteOf(url) ? this.chatAllowed(url) : this.isRecordable(url);
+  private pageAllowed(url: string, chat: ChatSite | undefined): boolean {
+    return chat ? this.chatAllowed(url, chat) : this.isRecordable(url);
   }
 
   /** The tab no longer shows a recorded page, so the next navigation has no parent. */
@@ -371,7 +369,7 @@ export class VisitRecorder {
     // A chat page is never a Visit of its own: only an opted-in conversation typed here becomes a node.
     const chat = chatSiteOf(event.url);
     if (chat) {
-      if (this.chatAllowed(event.url)) {
+      if (this.chatAllowed(event.url, chat)) {
         (this.state.aiEntries ??= {})[event.tabId] = {
           origin: new URL(event.url).origin, documentId: event.documentId, parentVisitId: null,
           screened: !this.options.screenDocuments, chat, ...(isNewChatUrl(event.url) ? { fresh: true as const } : {}),
@@ -415,6 +413,7 @@ export class VisitRecorder {
       activeMs,
       lastActiveAt,
       scrollDepth: 0,
+      // Pending time accrues before we receive any kind-specific capture signals.
       engagement: scoreEngagement(activeMs, 0),
       expeditionId: null,
       segmentationPending: 1,
@@ -542,7 +541,7 @@ export class VisitRecorder {
     const { db } = this.options;
     const chat = chatSiteOf(url);
     let entry = this.state.aiEntries?.[tabId];
-    if (chat && content.kind === 'screen' && !content.hasPassword && this.chatAllowed(url) &&
+    if (chat && content.kind === 'screen' && !content.hasPassword && this.chatAllowed(url, chat) &&
         (entry?.chat !== chat || entry.documentId !== documentId)) {
       // A page that was open before the opt-in is admitted now, from this moment only.
       entry = (this.state.aiEntries ??= {})[tabId] = {
@@ -570,7 +569,7 @@ export class VisitRecorder {
         }
         return;
       }
-      if (!this.pageAllowed(url)) return;
+      if (!this.pageAllowed(url, chat)) return;
       if (aiDocument) {
         aiDocument.screened = true;
         const ask = aiDocument.askParentQuery;
@@ -604,7 +603,7 @@ export class VisitRecorder {
       return;
     }
     if (content.kind === 'ai-submit' || content.kind === 'ai-result') {
-      if (!aiDocument?.screened || !this.pageAllowed(url) || (current && !this.isRecordable(current.canonicalUrl))) return;
+      if (!aiDocument?.screened || !this.pageAllowed(url, chat) || (current && !this.isRecordable(current.canonicalUrl))) return;
       return this.captureAiTurn(tabId, aiDocument, content);
     }
     if (!visit || !this.isRecordable(url) || !this.isRecordable(visit.canonicalUrl)) return;
@@ -623,7 +622,7 @@ export class VisitRecorder {
       return;
     }
     if (content.kind === 'watch') {
-      if (youtubeWatchId(visit.url) && content.watchMs > (visit.watchMs ?? 0)) await this.updateEngagement(visit, { watchMs: content.watchMs });
+      if (content.watchMs > (visit.watchMs ?? 0)) await this.updateEngagement(visit, { watchMs: content.watchMs });
       return;
     }
     if (content.kind === 'selection') {

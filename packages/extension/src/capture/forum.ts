@@ -26,7 +26,7 @@ const REDDIT_THREAD = /^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/;
 
 type Thread = { site: ForumSite; id: string };
 
-function threadOf(value: string | undefined): Thread | undefined {
+export function forumThreadOf(value: string | undefined): Thread | undefined {
   const url = value ? URL.parse(value) : null;
   if (url?.protocol !== 'https:' || url.username || url.password) return;
   if (REDDIT_HOSTS.has(url.hostname)) {
@@ -38,9 +38,9 @@ function threadOf(value: string | undefined): Thread | undefined {
   return url.hostname === HN_HOST && url.pathname === '/item' && id && /^\d+$/.test(id) ? { site: 'hn', id } : undefined;
 }
 
-export const forumSiteOf = (url: string | undefined): ForumSite | undefined => threadOf(url)?.site;
+export const forumSiteOf = (url: string | undefined): ForumSite | undefined => forumThreadOf(url)?.site;
 /** A Reddit thread page (`/r/<sub>/comments/<id>/…`), the only part of reddit.com that can ever be recorded. */
-export const redditThreadUrl = (url: string | undefined) => threadOf(url)?.site === 'reddit';
+export const redditThreadUrl = (url: string | undefined) => forumThreadOf(url)?.site === 'reddit';
 /** Any host on reddit.com, for rescreening open tabs when the opt-in changes. */
 export const REDDIT_TAB_PATTERNS = ['https://reddit.com/*', 'https://*.reddit.com/*'];
 
@@ -140,9 +140,9 @@ function parseHackerNews(document: Document, id: string): Parsed | undefined {
   return { title: readText(title, document.baseURI), body: body ? readText(body, document.baseURI) : '', comments };
 }
 
-/** The post and its first comments as plain text, or null when this page is not a recognizable thread for `url`. */
-export function extractForumThread(document: Document, url: string): ForumText | null {
-  const thread = threadOf(url);
+/** The post and its first comments as plain text, or null when this page doesn't match the thread. */
+export function extractForumThread(document: Document, source: string | Thread): ForumText | null {
+  const thread = typeof source === 'string' ? forumThreadOf(source) : source;
   if (!thread) return null;
   const parsed = thread.site === 'hn' ? parseHackerNews(document, thread.id)
     : (parseOldReddit(document, thread.id) ?? parseShreddit(document, thread.id));
