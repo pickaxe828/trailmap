@@ -2,6 +2,7 @@ import type { Visit } from '@trailmap/shared';
 import type { CorrectionLogEntry, TrailmapDb } from '../db/db';
 import { forgetCascade, type ForgetResult } from './forget';
 import { repairExpedition } from './repair';
+import { enqueuePageEnrichment } from '../enrichment/enqueue';
 import { enqueueNotesEnrichment } from '../notes/enqueue';
 import { enqueueThreadMatch } from '../threads/match';
 import { refreshEditedSessions } from '../threads/corrections';
@@ -28,7 +29,7 @@ export function createCorrections({ db, now, newId }: CorrectionsOptions) {
   const logEntry = (kind: string, targetIds: string[], before: unknown, after: unknown) =>
     db.corrections.add({ id: newId(), at: now(), kind, targetIds, before, after });
 
-  const noteTables = [db.notes, db.corrections, db.visits, db.queries, db.expeditions, db.jobs,
+  const noteTables = [db.notes, db.corrections, db.visits, db.pages, db.queries, db.expeditions, db.jobs,
     db.conceptEvidence, db.concepts, db.edges];
   const notesAt = (nodeId: string) => db.notes.where('nodeId').equals(nodeId);
   async function writeNote(nodeId: string, text: string | null, expeditionId?: string | null) {
@@ -76,6 +77,10 @@ export function createCorrections({ db, now, newId }: CorrectionsOptions) {
         const previous = (await notesAt(nodeId).first())?.text ?? null;
         if (entry && (!matchingSession(entry, 'note', targetIds) || noteText(entry.after) !== previous)) return false;
         const next = text.trim() || null;
+        if (next && visit && visit.engagement !== 'read') {
+          await db.visits.update(visit.id, { engagement: 'read' });
+          await enqueuePageEnrichment(db, { ...visit, engagement: 'read' }, now());
+        }
         if (previous === next) return true;
         await writeNote(nodeId, next, stop?.expeditionId ?? (stop ? null : nodeId));
         await db.corrections.put({ id, kind: 'note', targetIds, at: now(),

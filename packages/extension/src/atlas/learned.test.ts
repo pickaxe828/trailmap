@@ -3,6 +3,7 @@ import type { Concept, Expedition, Visit } from '@trailmap/shared';
 import { dismissConcept, readDismissedConcepts, restoreConcept } from '../concepts/dismiss';
 import type { ConceptEvidence } from '../concepts/evidence';
 import { readVisibleConcepts } from '../concepts/read';
+import { createCorrections } from '../corrections/corrections';
 import { openTrailmapDb, type TrailmapDb } from '../db/db';
 import { readAtlas } from './data';
 
@@ -45,6 +46,15 @@ test('a concept that is central on a page read properly is on the Atlas, studied
   expect(atlas.concepts).toMatchObject([{ id: 'pharyngealization', strength: 'studied', exposure: 1 }]);
   expect(names(atlas.seen)).toEqual(['taa']);
   expect(names(await readVisibleConcepts(db))).toEqual(['pharyngealization']);
+});
+
+test('a page note brings an existing central concept onto the Atlas as studied', async () => {
+  await seed([evidence('1', 'taa', 'a')], [visit('a', { engagement: 'skimmed', activeMs: 20_000 })]);
+  expect((await readAtlas(db)).seen).toMatchObject([{ id: 'taa', strength: 'seen' }]);
+
+  const corrections = createCorrections({ db, now: () => 30_000, newId: () => crypto.randomUUID() });
+  expect(await corrections.note('a', 'I want to remember this explanation.')).toBe(true);
+  expect((await readAtlas(db)).concepts).toMatchObject([{ id: 'taa', strength: 'studied' }]);
 });
 
 test('a concept written in My notes is on the Atlas as learned, with no page behind it', async () => {

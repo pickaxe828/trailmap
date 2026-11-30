@@ -173,6 +173,19 @@ export class VisitRecorder {
     });
   }
 
+  /** Keep the live Visit in sync with the note correction, in order with captures and Forget. */
+  savePageNote(visitId: string, save: () => Promise<boolean>): Promise<boolean> {
+    return this.enqueue(async () => {
+      if (!await save()) return false;
+      const visit = [...this.current.values()].find(({ id }) => id === visitId);
+      if (visit && visit.engagement !== 'read' && (await this.options.db.visits.get(visitId))?.engagement === 'read') {
+        visit.engagement = 'read';
+        this.emit({ type: 'updated', visit: { ...visit } });
+      }
+      return true;
+    }, { settle: false });
+  }
+
   /** Validate a clicked citation and reserve the conversation as its new tab's parent. */
   prepareCitationVisit(tabId: number, visitId: string, url: string): Promise<boolean> {
     return this.enqueue(async () => {
@@ -274,9 +287,8 @@ export class VisitRecorder {
     const source = visit.aiConversation ? undefined : sourceKind(visit);
     if (changes.watchMs !== undefined && !source?.video) return;
     const metrics = { ...visit, ...changes };
-    const engagement = source
-      ? source.score(metrics, interacted || visit.engagement === 'read')
-      : aiEngagement(metrics.activeMs, visit.engagement === 'read' ? 2 : 1);
+    const engagement = visit.engagement === 'read' ? 'read'
+      : source ? source.score(metrics, interacted) : aiEngagement(metrics.activeMs, 1);
     const { db, now } = this.options;
     if (engagement !== visit.engagement) {
       await db.transaction('rw', db.visits, db.pages, db.jobs, async () => {
@@ -518,7 +530,7 @@ export class VisitRecorder {
           visit.parentVisitId = opening.id;
         }
       }
-      visit.engagement = aiEngagement(visit.activeMs, next.length);
+      if (visit.engagement !== 'read') visit.engagement = aiEngagement(visit.activeMs, next.length);
       if (active) await db.visits.update(visit.id, { engagement: visit.engagement });
       else await db.visits.add(visit);
       const page = conversationPage(visit, previous, next);
