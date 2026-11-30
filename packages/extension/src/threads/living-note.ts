@@ -4,10 +4,11 @@ import { CompanionRequestError } from '../companion/client';
 import type { TrailmapDb } from '../db/db';
 import type { JobHandlers } from '../jobs/queue';
 import { requestModel } from '../llm/dispatch';
-import { usesMyNotes, type RecordingSettings } from '../privacy/policy';
-import { modelSources } from '../privacy/sources';
+import { fieldNotesSourceTables, readFieldNotes, readNotesProvenance } from '../privacy/field-notes-source';
+import { expeditionMyNotes } from '../privacy/my-notes-source';
+import type { RecordingSettings } from '../privacy/policy';
+import { modelSources, readSourceVisits } from '../privacy/sources';
 import { queueLivingNote, readThreadMembers } from './model';
-import { allowedNotesSources, readNotesProvenance } from './provenance';
 
 const schema = LlmCompletion.shape.schema.parse(z.toJSONSchema(LivingNoteDraft));
 const instructions = 'Update a research thread’s living note in Markdown. The quoted JSON contains the current note (null for a new thread) ' +
@@ -20,7 +21,7 @@ type LivingNoteRequester = (...args: Parameters<typeof requestModel>) => Promise
 export function updateLivingNote(db: TrailmapDb, getSettings: () => RecordingSettings,
   { request = requestModel, now = Date.now }: { request?: LivingNoteRequester; now?: () => number } = {},
 ): JobHandlers['living_note'] {
-  const tables = [db.threads, db.expeditions, db.visits, db.pages, db.jobs];
+  const tables = [...new Set([db.threads, db.expeditions, db.jobs, ...fieldNotesSourceTables(db)])];
   return async (job, route) => {
     const { threadId, revision, checkpoint } = job.payload;
     const prepare = async () => {
@@ -32,14 +33,17 @@ export function updateLivingNote(db: TrailmapDb, getSettings: () => RecordingSet
       const settings = getSettings();
       if (settings.paused) return 'blocked' as const;
       const prior = await Promise.all(members.filter(({ id }) => noted.includes(id)).map((member) => readNotesProvenance(db, member)));
-      if (thread.livingNote && !await allowedNotesSources(db, modelSources([], ...prior), settings)) return 'blocked' as const;
+      if (thread.livingNote) {
+        const existing = modelSources([], ...prior);
+        if (!existing.visitIds.length || !await readSourceVisits(db, existing, settings)) return 'blocked' as const;
+      }
       for (const next of members) {
         if (noted.includes(next.id) || !next.fieldNotes?.trim()) continue;
-        const nextSource = await readNotesProvenance(db, next);
-        const provenance = modelSources([], nextSource, ...prior);
-        if (!await allowedNotesSources(db, provenance, settings)) continue;
-        const myNotes = usesMyNotes(settings) ? next.myNotes?.trim() || undefined : undefined;
-        return { input: JSON.stringify({ myNotes, livingNote: thread.livingNote, fieldNotes: next.fieldNotes }), nextId: next.id, nextSource, provenance };
+        const found = await readFieldNotes(db, next, settings, { prior });
+        if (!found) continue;
+        const myNotes = expeditionMyNotes(next, settings)?.text.trim();
+        return { input: JSON.stringify({ myNotes, livingNote: thread.livingNote, fieldNotes: found.text }), nextId: next.id,
+          nextSource: found.source, provenance: found.dependencies };
       }
     };
     const prepared = await db.transaction('r', tables, prepare);

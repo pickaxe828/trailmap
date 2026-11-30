@@ -2,7 +2,8 @@ import type { Expedition, FieldNotesDraft, Highlight, Page, Query, Visit } from 
 import { googleSearchSurface } from '../capture/search';
 import { cap } from '../enrichment/input';
 import { dismissed } from '../journal/suggestions';
-import { eligibleMetadata as allowed, maySendToModel, recordingState, type RecordingSettings } from '../privacy/policy';
+import { pageCapture, pageEnrichment, type PageSource } from '../privacy/page-source';
+import { eligibleMetadata as allowed, type RecordingSettings } from '../privacy/policy';
 import { allowsSources, modelSources } from '../privacy/sources';
 import { markdownLink as link, oneLine } from './markdown';
 
@@ -15,7 +16,7 @@ export type TrailSources = {
   pages: Page[];
   highlights: Highlight[];
   queries: Query[];
-  /** Visits that supplied Page text, for the password screen in `maySendToModel`. */
+  /** Visits that supplied Page captures, enrichment inputs or wrap-up context. */
   sourceVisits: Visit[];
 };
 
@@ -50,7 +51,7 @@ export function collectTrail({ visits, pages, highlights, queries, sourceVisits 
   const queryByVisit = new Map(queries.flatMap((query) => query.visitId ? [[query.visitId, query] as const] : []));
   const refOfVisit = new Map<string, string>();
   const refOfUrl = new Map<string, string>();
-  const picked: { visit: Visit; page?: Page; query?: Query }[] = [];
+  const picked: { visit: Visit; capture?: PageSource; query?: Query }[] = [];
 
   for (const visit of ordered) {
     const query = queryByVisit.get(visit.id);
@@ -59,12 +60,10 @@ export function collectTrail({ visits, pages, highlights, queries, sourceVisits 
       continue;
     }
     if (!visit.aiConversation && googleSearchSurface(visit.url)) continue;
-    const page = pageByUrl.get(visit.canonicalUrl);
-    const source = page?.sourceVisitId ? sourceById.get(page.sourceVisitId) : undefined;
-    const hasText = maySendToModel(visit, page, settings, source);
-    if (!hasText && (!includeMetadataOnly || !allowed(visit, settings) || visit.engagement === 'bounced')) continue;
+    const capture = pageCapture(visit, pageByUrl.get(visit.canonicalUrl), settings, (id) => sourceById.get(id));
+    if (!capture && (!includeMetadataOnly || !allowed(visit, settings) || visit.engagement === 'bounced')) continue;
     if (!picked.some((entry) => !entry.query && entry.visit.canonicalUrl === visit.canonicalUrl)) {
-      picked.push({ visit, page: hasText ? page : undefined });
+      picked.push({ visit, capture });
     }
   }
 
@@ -100,7 +99,7 @@ export function collectTrail({ visits, pages, highlights, queries, sourceVisits 
 
   for (const pick of picked) {
     if (dropped.has(pick)) continue;
-    const { visit, page, query } = pick;
+    const { visit, capture, query } = pick;
     const ref = refOfVisit.get(visit.id)!;
     contributors.add(visit);
     if (query) {
@@ -111,21 +110,14 @@ export function collectTrail({ visits, pages, highlights, queries, sourceVisits 
       candidate.engagement !== 'bounced' && allowed(candidate, settings)).map(({ id }) => id));
     const excerpts = highlights.filter((item) => sameUrl.has(item.visitId) && (!item.canonicalUrl || item.canonicalUrl === visit.canonicalUrl)).slice(0, 5);
     for (const item of excerpts) contributors.add(byId.get(item.visitId)!);
-    const enrichmentIds = [page?.enrichmentVisitId, page?.enrichmentSourceVisitId].filter((id): id is string => !!id);
-    const enrichSources = modelSources([], page?.enrichmentSources, {
-      visitIds: enrichmentIds, canonicalUrls: page?.enrichmentSourceUrl ? [page.enrichmentSourceUrl] : [],
-    });
-    const enriched = page?.enrichedAt !== null && page?.summary && allowsSources(enrichSources, sourceById, settings);
-    if (enriched) {
-      dependencies.push(enrichSources, { visitIds: page.sourceVisitId ? [page.sourceVisitId] : [],
-        canonicalUrls: page.sourceUrl ? [page.sourceUrl] : [] });
-    }
+    const enriched = capture && pageEnrichment(capture, sourceById, settings);
+    if (enriched) dependencies.push(enriched.inputs, enriched.capture);
     entries.push({
       ref, title: cap(visit.title || hostOf(visit.canonicalUrl), 768), url: visit.aiConversation ? visit.url : visit.canonicalUrl,
       ...(visit.aiConversation ? { contentKind: 'ai_conversation' as const } : {}),
       engagement: visit.engagement, cameFrom: cameFrom(visit),
-      summary: enriched ? cap(page!.summary!, 1500) : null,
-      takeaways: enriched ? page!.takeaways.slice(0, 5).map((takeaway) => cap(takeaway, 600)) : [],
+      summary: enriched ? cap(enriched.summary, 1500) : null,
+      takeaways: enriched ? enriched.takeaways.slice(0, 5).map((takeaway) => cap(takeaway, 600)) : [],
       highlights: excerpts.map(({ text }) => cap(text, 800)),
     });
   }

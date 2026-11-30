@@ -1,9 +1,13 @@
-import type { Expedition, Visit } from '@trailmap/shared';
-import { cap } from '../enrichment/input';
-import { readAtlas } from '../atlas/data';
+import type { Expedition } from '@trailmap/shared';
+import { atlasTables, readAtlas } from '../atlas/data';
 import type { TrailmapDb } from '../db/db';
-import { eligibleMetadata, maySendToModel, usesMyNotes, type RecordingSettings } from '../privacy/policy';
-import { allowsSources, modelSources } from '../privacy/sources';
+import { cap } from '../enrichment/input';
+import { conceptSourceTables, readConceptSources } from '../privacy/concept-source';
+import { fieldNotesSourceTables, readFieldNotes } from '../privacy/field-notes-source';
+import { myNotesSourceTables, readMyNotes, readStopNote } from '../privacy/my-notes-source';
+import { pageSourceTables, readPageSource } from '../privacy/page-source';
+import type { RecordingSettings } from '../privacy/policy';
+import type { SourceProvenance } from '../privacy/sources';
 import { webUrl } from '../ui/web-url';
 import type { AskCitation } from './messages';
 
@@ -15,12 +19,12 @@ const STOPWORDS = new Set(('the and for are but not you all any can had her was 
   'does did doing about into over than then them these those there their would could should will shall your yours mine its it\'s is am be as at by do he if in me my no of on or so to up us we an a i').split(' '));
 
 export type AskPassage = { ref: string; kind: 'page' | 'field notes' | 'my notes' | 'concept'; title: string; text: string; citation: AskCitation };
-type Found = Omit<AskPassage, 'ref'> & { visitIds: string[]; canonicalUrls: string[]; expeditionIds: string[] };
+type Found = Omit<AskPassage, 'ref'> & SourceProvenance;
 export type AskInput = { input: string; passages: AskPassage[]; visitIds: string[]; canonicalUrls: string[]; expeditionIds: string[] };
 
 /** Every table `readAskInput` reads: list them all in the transaction and in the model request's guard. */
-export const askTables = (db: TrailmapDb) => [db.visits, db.pages, db.queries, db.expeditions, db.notes, db.concepts, db.conceptEvidence,
-  db.highlights, db.dismissedConcepts, db.edges, db.threads];
+export const askTables = (db: TrailmapDb) => [...new Set([db.expeditions, ...atlasTables(db), ...pageSourceTables(db),
+  ...fieldNotesSourceTables(db), ...myNotesSourceTables(db), ...conceptSourceTables(db)])];
 
 const stem = (word: string) => word.replace(/(ing|ed|es|s)$/, '');
 export function significantTerms(question: string): string[] {
@@ -65,108 +69,50 @@ const expeditionCitation = (expedition: Expedition): AskCitation =>
 async function readPassage(db: TrailmapDb, id: string, settings: RecordingSettings, terms: string[]): Promise<Found | undefined> {
   const [prefix, ...rest] = id.split(':');
   const key = rest.join(':');
-  const notesOk = !settings.paused && usesMyNotes(settings);
   if (prefix === 'page') {
-    const page = await db.pages.get(key);
-    if (!page?.text.trim()) return;
-    const [visits, source] = await Promise.all([db.visits.where('canonicalUrl').equals(key).toArray(),
-      page.sourceVisitId ? db.visits.get(page.sourceVisitId) : undefined]);
-    const visit = visits.sort((a, b) => b.startedAt - a.startedAt).find((candidate) => maySendToModel(candidate, page, settings, source));
-    if (!visit) return;
+    const found = await readPageSource(db, key, settings);
+    if (!found) return;
+    const { visit, page, provenance } = found;
     const expedition = visit.aiConversation && visit.expeditionId ? await db.expeditions.get(visit.expeditionId) : undefined;
     const web = webUrl(page.canonicalUrl);
     const title = visit.title || web?.hostname || 'Conversation';
-    const text = excerpt(page.text, terms);
+    const text = excerpt(found.text, terms);
     if (!mentions(terms, title, text)) return;
-    return { kind: 'page', title, text, visitIds: [visit.id, ...(source ? [source.id] : [])], canonicalUrls: [visit.url, visit.canonicalUrl, ...(page.sourceUrl ? [page.sourceUrl] : [])],
+    // A Page passage's audit scope is its capture, not every Visit in the cited Expedition.
+    return { kind: 'page', title, text, ...provenance,
       expeditionIds: [], citation: visit.aiConversation
         ? (expedition ? expeditionCitation(expedition) : { kind: 'page', id: page.canonicalUrl, title }) // A conversation has no address to link.
         : { kind: 'page', id: page.canonicalUrl, title, href: web?.href } };
   }
-  if (prefix === 'field-notes') {
-    const expedition = await db.expeditions.get(key);
-    const provenance = expedition?.notesSource;
-    if (!expedition?.fieldNotes?.trim() || !provenance || settings.paused) return;
-    const visits = (await db.visits.bulkGet(provenance.visitIds)).flatMap((visit) => visit ? [visit] : []);
-    if (visits.length !== provenance.visitIds.length || !allowsSources(provenance, new Map(visits.map((visit) => [visit.id, visit])), settings)) return;
-    const text = excerpt(expedition.fieldNotes, terms);
+  if (prefix === 'field-notes' || prefix === 'my-notes') {
+    const found = prefix === 'field-notes' ? await readFieldNotes(db, key, settings) : await readMyNotes(db, key, settings);
+    if (!found) return;
+    const { expedition, provenance } = found;
+    const text = excerpt(found.text, terms);
     if (!mentions(terms, expedition.title, text)) return;
-    return { kind: 'field notes', title: expedition.title, text, citation: expeditionCitation(expedition),
-      ...modelProvenance(visits, provenance.canonicalUrls), expeditionIds: [expedition.id] };
-  }
-  if (prefix === 'my-notes') {
-    const expedition = await db.expeditions.get(key);
-    if (!notesOk || !expedition?.myNotes?.trim()) return;
-    const text = excerpt(expedition.myNotes, terms);
-    if (!mentions(terms, expedition.title, text)) return;
-    return { kind: 'my notes', title: expedition.title, text, citation: expeditionCitation(expedition), visitIds: [], canonicalUrls: [], expeditionIds: [expedition.id] };
+    return { kind: prefix === 'field-notes' ? 'field notes' : 'my notes', title: expedition.title, text,
+      citation: expeditionCitation(expedition), ...provenance };
   }
   if (prefix === 'manual-note') {
-    const note = await db.notes.get(key);
-    if (!notesOk || !note?.text.trim()) return;
-    const query = await db.queries.get(note.nodeId);
-    const visit = await db.visits.get(query?.visitId ?? note.nodeId);
-    if (!eligibleMetadata(visit, settings)) return;
-    const expedition = visit.expeditionId ? await db.expeditions.get(visit.expeditionId) : undefined;
+    const found = await readStopNote(db, key, settings);
+    if (!found) return;
+    const { visit, expedition, provenance } = found;
     const title = expedition?.title ?? visit.title;
-    const text = excerpt(note.text, terms);
+    const text = excerpt(found.text, terms);
     if (!mentions(terms, title, text)) return;
-    return { kind: 'my notes', title, text, visitIds: [visit.id], canonicalUrls: [visit.url, visit.canonicalUrl], expeditionIds: expedition ? [expedition.id] : [],
+    return { kind: 'my notes', title, text, ...provenance,
       citation: expedition ? expeditionCitation(expedition) : { kind: 'page', id: visit.canonicalUrl, title, href: webUrl(visit.canonicalUrl)?.href } };
   }
-  if (prefix === 'concept') return readConcept(db, key, settings, terms, notesOk);
-}
-
-export const modelProvenance = (visits: Visit[], extraUrls: string[] = []) => {
-  const { visitIds, canonicalUrls } = modelSources(visits);
-  return { visitIds, canonicalUrls: [...new Set([...canonicalUrls, ...extraUrls])] };
-};
-
-/**
- * Every piece of evidence behind a Concept, if all of it may go to a model now. A Concept's gloss was written by a model from
- * that evidence, so one blocked row hides the Concept. Call inside a read transaction over `askTables`.
- */
-export async function readConceptSources(db: TrailmapDb, conceptId: string, settings: RecordingSettings, notesOk: boolean):
-  Promise<{ visits: Visit[]; expeditionIds: string[]; citation: AskCitation } | undefined> {
-  const rows = await db.conceptEvidence.where('conceptId').equals(conceptId).toArray();
-  const visits: Visit[] = [];
-  const expeditionIds = new Set<string>();
-  let citation: AskCitation | undefined;
-  for (const row of rows) {
-    if (row.role === 'learned' && row.visitId === row.expeditionId) {
-      const expedition = row.expeditionId ? await db.expeditions.get(row.expeditionId) : undefined;
-      if (!notesOk || !expedition) return;
-      expeditionIds.add(expedition.id);
-      citation ??= expeditionCitation(expedition);
-      continue;
-    }
-    const visit = await db.visits.get(row.visitId);
-    if (row.role === 'learned') {
-      if (!notesOk || !eligibleMetadata(visit, settings)) return;
-    } else {
-      const page = await db.pages.get(row.canonicalUrl);
-      const source = page?.sourceVisitId ? await db.visits.get(page.sourceVisitId) : undefined;
-      if (!visit || !maySendToModel(visit, page, settings, source)) return;
-    }
-    if (!visit) return;
-    visits.push(visit);
-    const expedition = visit.expeditionId ? await db.expeditions.get(visit.expeditionId) : undefined;
-    if (expedition) expeditionIds.add(expedition.id);
-    citation ??= expedition ? expeditionCitation(expedition)
-      : { kind: 'page', id: visit.canonicalUrl, title: visit.title, href: webUrl(visit.canonicalUrl)?.href };
+  if (prefix === 'concept') {
+    const concept = (await readAtlas(db)).concepts.find(({ id }) => id === key);
+    if (!concept || !mentions(terms, concept.name, concept.gloss, ...concept.aliases)) return;
+    const found = await readConceptSources(db, concept, settings);
+    if (!found) return;
+    const { anchor, text: { name, gloss }, provenance } = found;
+    const citation: AskCitation = anchor.kind === 'expedition' ? expeditionCitation(anchor.expedition)
+      : { kind: 'page', id: anchor.visit.canonicalUrl, title: anchor.visit.title, href: webUrl(anchor.visit.canonicalUrl)?.href };
+    return { kind: 'concept', title: name, text: cap(`${name}: ${gloss}`, 800), citation, ...provenance };
   }
-  if (!citation) return;
-  return { visits, expeditionIds: [...expeditionIds], citation };
-}
-
-async function readConcept(db: TrailmapDb, conceptId: string, settings: RecordingSettings, terms: string[], notesOk: boolean): Promise<Found | undefined> {
-  if (settings.paused) return;
-  const concept = (await readAtlas(db)).concepts.find(({ id }) => id === conceptId);
-  if (!concept || !mentions(terms, concept.name, concept.gloss, ...concept.aliases)) return;
-  const sources = await readConceptSources(db, conceptId, settings, notesOk);
-  if (!sources) return;
-  return { kind: 'concept', title: concept.name, text: cap(`${concept.name}: ${concept.gloss}`, 800), citation: sources.citation,
-    ...modelProvenance(sources.visits), expeditionIds: sources.expeditionIds };
 }
 
 /**

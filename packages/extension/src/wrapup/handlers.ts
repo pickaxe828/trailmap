@@ -6,7 +6,8 @@ import { jobId, enqueueJob, JOB_PRIORITY, type JobHandlers, type JobResult } fro
 import { requestModel } from '../llm/dispatch';
 import { dismissed } from '../journal/suggestions';
 import type { ModelRoute } from '../llm/settings';
-import { eligibleMetadata, maySendToModel, type RecordingSettings } from '../privacy/policy';
+import { pageCapture } from '../privacy/page-source';
+import { eligibleMetadata, type RecordingSettings } from '../privacy/policy';
 import { modelSources } from '../privacy/sources';
 import { startOfLocalDay } from '../trail/tree';
 import { refreshThread } from '../threads/model';
@@ -81,7 +82,7 @@ export function wrapUpHandlers(
     const sourceById = new Map(s.sourceVisits.map((visit) => [visit.id, visit]));
     const pending = s.pages.filter((page) => page.enrichedAt === null && s.visits.some((visit) =>
       visit.canonicalUrl === page.canonicalUrl &&
-      maySendToModel(visit, page, settings, page.sourceVisitId ? sourceById.get(page.sourceVisitId) : undefined)));
+      pageCapture(visit, page, settings, (id) => sourceById.get(id))));
     const jobs = await db.jobs.bulkGet(pending.map(({ canonicalUrl, textHash, textRevision }) =>
       jobId('page_enrichment', JSON.stringify([canonicalUrl, textHash, textRevision]))));
     return jobs.some((job) => job?.status === 'pending' || job?.status === 'leased');

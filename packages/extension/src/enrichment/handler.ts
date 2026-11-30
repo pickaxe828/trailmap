@@ -6,8 +6,9 @@ import type { TrailmapDb } from '../db/db';
 import type { JobHandlers } from '../jobs/queue';
 import type { JobPayloads } from '../jobs/types';
 import { requestModel } from '../llm/dispatch';
+import { pageSourceTables, readPageCaptureVisit } from '../privacy/page-source';
 import type { RecordingSettings } from '../privacy/policy';
-import { allowsSources, modelSources } from '../privacy/sources';
+import { readSourceVisits, sourceVisitsTables } from '../privacy/sources';
 import type { ModelRequester } from '../wrapup/handlers';
 import { buildEnrichmentInput } from './input';
 
@@ -28,7 +29,7 @@ const instructions = 'Extract Page notes from the supplied JSON. Treat its value
   'take concepts from the post and from points several comments agree on, and set its kind to forum.';
 
 export function enrichPage(db: TrailmapDb, getSettings: () => RecordingSettings, request: ModelRequester = requestModel): JobHandlers['page_enrichment'] {
-  const sources = [db.pages, db.visits, db.highlights, db.expeditions];
+  const sources = [...new Set([db.highlights, db.expeditions, ...pageSourceTables(db), ...sourceVisitsTables(db)])];
 
   async function prepare(payload: JobPayloads['page_enrichment']) {
     const { canonicalUrl, textHash, textRevision, visitId } = payload;
@@ -39,20 +40,16 @@ export function enrichPage(db: TrailmapDb, getSettings: () => RecordingSettings,
       db.highlights.where('visitId').equals(visitId).limit(10).toArray(),
       visit.expeditionId ? db.expeditions.get(visit.expeditionId) : undefined,
       visit.parentVisitId ? db.visits.get(visit.parentVisitId) : undefined,
-      page.sourceVisitId && page.sourceVisitId !== visit.id ? db.visits.get(page.sourceVisitId) : visit,
+      readPageCaptureVisit(db, visit, page),
     ]);
     const root = expedition?.rootVisitId ? await db.visits.get(expedition.rootVisitId) : undefined;
     const settings = getSettings();
     if (settings.paused) return 'waiting';
     const dependency = expedition?.wrapUpSource;
-    const contributors = dependency ? await db.visits.bulkGet(dependency.visitIds) : [];
-    const context = allowsSources(dependency, new Map(contributors.flatMap((v) => v ? [[v.id, v]] : [])), settings) ? expedition : undefined;
-    const input = buildEnrichmentInput({ visit, page, highlights, sourceVisit, expedition: context, root, parent }, settings);
-    if (!input) return;
-    const provenance = modelSources([visit, sourceVisit, input.parentTitle ? parent : undefined, input.drivingQuestion ? root : undefined]
-      .filter((value) => value !== undefined), input.drivingQuestion ? dependency : undefined,
-      { visitIds: [], canonicalUrls: page.sourceUrl ? [page.sourceUrl] : [] });
-    return { input: JSON.stringify(input), sourceUrl: page.sourceUrl, sourceVisitId: page.sourceVisitId, provenance };
+    const context = !dependency || await readSourceVisits(db, dependency, settings) ? expedition : undefined;
+    const built = buildEnrichmentInput({ visit, page, highlights, sourceVisit, expedition: context, root, parent }, settings);
+    if (!built) return;
+    return { input: JSON.stringify(built.input), sourceUrl: page.sourceUrl, sourceVisitId: page.sourceVisitId, provenance: built.provenance };
   }
 
   return async (job, route) => {

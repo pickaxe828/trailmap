@@ -1,5 +1,5 @@
 import type { Concept } from '@trailmap/shared';
-import { readAtlas } from '../atlas/data';
+import { atlasTables, readAtlas } from '../atlas/data';
 import type { TrailmapDb } from '../db/db';
 import { DAY_MS, gradeCard, newReviewState, type ReviewRating, type ReviewState } from './scheduler';
 import { readEvidenceSnippet, type Snippet } from './snippet';
@@ -34,8 +34,7 @@ export type ReviewQueue = {
   nextDue?: number;
 };
 
-export const reviewTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts, db.edges,
-  db.expeditions, db.threads, db.reviewCards, db.reviewLogs, db.conceptStars, db.pages, db.notes];
+export const reviewTables = (db: TrailmapDb) => [...atlasTables(db), db.reviewCards, db.reviewLogs, db.conceptStars, db.pages, db.notes];
 
 /**
  * What can be reviewed: every Concept the user learned (PLAN §4.5) plus the ones they starred. `readAtlas` already leaves out

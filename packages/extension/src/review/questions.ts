@@ -1,12 +1,12 @@
 import { LlmCompletion, ReviewQuestions } from '@trailmap/shared';
 import { z } from 'zod';
-import { askTables, readConceptSources } from '../ask/passages';
 import { CompanionRequestError } from '../companion/client';
 import type { TrailmapDb } from '../db/db';
 import { cap } from '../enrichment/input';
 import { requestModel } from '../llm/dispatch';
 import { readModelRoutes, type ModelRoute } from '../llm/settings';
-import { usesMyNotes, type RecordingSettings } from '../privacy/policy';
+import { conceptSourceTables, readConceptSources } from '../privacy/concept-source';
+import type { RecordingSettings } from '../privacy/policy';
 import type { ModelRequester } from '../wrapup/handlers';
 import { readEligibleConcepts, reviewTables } from './deck';
 import type { ReviewQuestionsReply } from './messages';
@@ -40,7 +40,7 @@ type Prepared = {
   visitIds: string[]; canonicalUrls: string[]; expeditionIds: string[];
 };
 
-const tables = (db: TrailmapDb) => [...new Set([...askTables(db), ...reviewTables(db)])];
+const tables = (db: TrailmapDb) => [...new Set([...reviewTables(db), ...conceptSourceTables(db)])];
 
 /**
  * Names, glosses and snippets of the concepts that still need a question, only for those whose every piece of evidence may go to a
@@ -56,14 +56,16 @@ async function prepare(db: TrailmapDb, conceptIds: readonly string[], settings: 
   for (const { concept } of eligible.sort((a, b) => a.concept.id.localeCompare(b.concept.id))) {
     const card = await db.reviewCards.get(concept.id);
     if (card?.question?.forGloss === concept.gloss || !concept.gloss.trim()) continue;
-    const sources = await readConceptSources(db, concept.id, settings, usesMyNotes(settings));
-    if (!sources) continue;
+    const source = await readConceptSources(db, concept, settings);
+    if (!source) continue;
     const snippet = await readEvidenceSnippet(db, concept.id);
     const ref = `c${entries.length + 1}`;
-    entries.push({ ref, name: concept.name, gloss: cap(concept.gloss, GLOSS_CHARS), ...(snippet ? { snippet: snippet.text } : {}) });
-    refs.set(ref, { conceptId: concept.id, gloss: concept.gloss });
-    for (const visit of sources.visits) { visitIds.add(visit.id); canonicalUrls.add(visit.canonicalUrl); }
-    for (const id of sources.expeditionIds) expeditionIds.add(id);
+    const { name, gloss } = source.text;
+    entries.push({ ref, name, gloss: cap(gloss, GLOSS_CHARS), ...(snippet ? { snippet: snippet.text } : {}) });
+    refs.set(ref, { conceptId: concept.id, gloss });
+    for (const id of source.provenance.visitIds) visitIds.add(id);
+    for (const url of source.canonicalVisitUrls) canonicalUrls.add(url);
+    for (const id of source.provenance.expeditionIds) expeditionIds.add(id);
   }
   if (!entries.length) return;
   return { input: JSON.stringify({ concepts: entries }), refs, visitIds: [...visitIds].sort(), canonicalUrls: [...canonicalUrls].sort(), expeditionIds: [...expeditionIds].sort() };
