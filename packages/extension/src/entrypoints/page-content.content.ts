@@ -1,14 +1,13 @@
-import { extractPageText, hasPasswordField, hashText, screenableRoots } from '../capture/extract';
+import { hasPasswordField, hashText, screenableRoots } from '../capture/extract';
 import { chatSurfaceFor } from '../capture/chat-extract';
 import { chatSiteOf, sameChatConversation } from '../capture/chat-sites';
-import { extractForumThread, forumSiteOf } from '../capture/forum';
 import { googleAiModeSurface, isAiModeEntryControl } from '../capture/google-ai-mode';
 import { PAGE_CONTENT_MESSAGE, RESCREEN_CHAT_MESSAGE, type PageContent, type PageContentMessage, type PageContentReply } from '../capture/page-messages';
 import { isPdfDocument } from '../capture/pdf';
 import { googleSearchSurface } from '../capture/search';
+import { sourceKind } from '../capture/source-kind';
 import { watchAiConversation } from '../capture/watch-ai-mode';
 import { WatchClock } from '../capture/watch-video';
-import { extractVideoText, playerVideo, youtubeWatchId } from '../capture/youtube';
 import { captureFavicon, isFirefox, openOrClosedShadowRoot } from '../platform/browser';
 
 const EXTRACTION_DELAY_MS = 2_000;
@@ -105,7 +104,19 @@ export default defineContentScript({
     let passwordDetected = false;
     let generation = 0;
     let url = location.href.split('#', 1)[0]!;
-    const initialVideoId = youtubeWatchId(url);
+    // Chromium's viewer exposes the PDF MIME type on the wrapper document, even without a .pdf URL.
+    const pdf = isPdfDocument(document) ? true : undefined;
+    let classifiedUrl = location.href;
+    let kind = sourceKind({ url: classifiedUrl, pdf });
+    const initialVideoId = kind.video?.id;
+    function currentSource() {
+      const currentUrl = location.href;
+      if (currentUrl !== classifiedUrl) {
+        classifiedUrl = currentUrl;
+        kind = sourceKind({ url: currentUrl, pdf });
+      }
+      return kind;
+    }
     let lastSelection = '';
     let maxDepth = 0;
     let reportedDepth = 0;
@@ -158,22 +169,19 @@ export default defineContentScript({
       if (generation !== started || !isPublic() || metadataOnly()) return;
       const sourceHash = hashText(document.documentElement.outerHTML);
       // A PDF's text is read by the background (the viewer's document is not ours to read), so a PDF only says so here.
-      const pdf = isPdfDocument(document);
-      const reply = await send({ kind: 'probe', sourceHash, canonicalLink: canonicalLink(), ...(pdf ? { pdf: true as const } : {}) });
+      const reply = await send({ kind: 'probe', sourceHash, canonicalLink: canonicalLink(), ...(pdf ? { pdf } : {}) });
       if (!reply?.extract || generation !== started || !isPublic()) return;
 
       // The DOM may have changed while the service worker looked up the Page.
       const latestHash = hashText(document.documentElement.outerHTML);
       const pageUrl = location.href;
-      const videoId = youtubeWatchId(pageUrl);
-      // Specialised extractors fail closed. Readability would pick up recommendations or unrelated comments.
-      const article = videoId
-        ? await extractVideoText({ document, url: pageUrl, fetchWatchHtml: videoId !== initialVideoId ? fetchWatchHtml : undefined })
-        : forumSiteOf(pageUrl) ? extractForumThread(document, pageUrl) : extractPageText(document);
+      const { extractor } = currentSource();
+      if (extractor.context !== 'document') return;
+      const result = extractor.read({ document, initialVideoId, fetchWatchHtml });
+      // Only wait when the extractor is async; a synchronous read sends in this document turn.
+      const text = result instanceof Promise ? await result : result;
       if (generation !== started || !isPublic() || location.href !== pageUrl) return;
-      if (article) {
-        await send({ kind: 'text', visitId: reply.visitId, text: article.text, textHash: article.textHash, sourceHash: latestHash });
-      }
+      if (text) await send({ kind: 'text', visitId: reply.visitId, ...text, sourceHash: latestHash });
     };
 
     const reportScroll = () => {
@@ -192,8 +200,9 @@ export default defineContentScript({
     };
 
     const watchVideo = () => {
-      if (!youtubeWatchId(location.href) || !admitted) return;
-      const video = playerVideo(document);
+      const watch = currentSource().video;
+      if (!watch || !admitted) return;
+      const video = watch.player(document);
       const playing = !!video && !video.paused && !video.ended && video.readyState > 2 && document.visibilityState === 'visible';
       watchClock.tick(Date.now(), playing);
       if (++watchTicks % WATCH_REPORT_TICKS === 0) reportWatch();

@@ -156,7 +156,7 @@ capture ──▶ filter ──▶ segment ──▶ enrich (LLM) ──▶ reso
 - **Backfill on day one:** `chrome.history.search` plus `getVisits` returns `transition` and `referringVisitId`, which is often filled in. That is enough to rebuild rough trails from past history, using URLs and titles only. Page text can be enriched later if you want it.
 
 ### 4.2 Filter (keeping the mess out)
-- **Engagement levels:** `bounced` is under 10 s active and no scroll. `skimmed` is 10–60 s. `read` needs at least 45 s active **and** at least 30% scrolled, or any selection or copy; time alone or a quick scroll alone is a skim. The thresholds are constants in `capture/engagement.ts`. Bounced visits stay as faint nodes in the trail and are never sent to the LLM.
+- **Engagement levels:** `bounced` is under 10 s active and no scroll. `skimmed` is 10–60 s. `read` needs at least 45 s active **and** at least 30% scrolled, or any selection or copy; time alone or a quick scroll alone is a skim. Saving a non-empty page note marks any Visit `read`, including a video, PDF or forum thread; deleting the note does not lower engagement. The thresholds are constants in `capture/engagement.ts`. Bounced visits stay as faint nodes in the trail and are never sent to the LLM.
 - **Default deny-list:** mail, banking, calendars, chat, social feeds, checkout pages, localhost and intranet hosts, and any page with a password field.
 - **Per-site toggle** in the side panel, plus a global pause hotkey. Skipping a site purges its Trailmap records and blocks future capture; pausing does not erase previous history.
 - **URL canonicalization:** use `rel=canonical`, drop `utm_*` parameters and session tokens.

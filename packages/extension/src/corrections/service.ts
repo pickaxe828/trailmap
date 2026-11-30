@@ -13,6 +13,7 @@ type Deps = {
     getCurrentVisit(tabId: number): { id: string } | undefined;
     isWaitingForAiModeQuestion(tabId: number): boolean;
     forgetVisits(remove: () => Promise<readonly string[]>): Promise<readonly string[]>;
+    savePageNote(visitId: string, save: () => Promise<boolean>): Promise<boolean>;
   };
   privacy: {
     getSettings(): RecordingSettings;
@@ -41,8 +42,8 @@ export function createCorrectionService({ db, corrections, isIncognitoTab, recor
         return recorder.isWaitingForAiModeQuestion(request.tabId) ? AI_MODE_WAITING : null;
       }
       case 'star': await corrections.star(request.visitId, request.starred); return true;
-      case 'note': return corrections.note(request.nodeId, request.text,
-        request.sessionId ? { sessionId: request.sessionId, allowVisit } : undefined);
+      case 'note': return recorder.savePageNote(request.nodeId, () => corrections.note(request.nodeId, request.text,
+        request.sessionId ? { sessionId: request.sessionId, allowVisit } : undefined));
       case 'split': return (await corrections.split(request.visitId)) !== null;
       case 'rename': return corrections.rename(request.expeditionId, request.title);
       case 'my-notes': return corrections.editMyNotes(request.expeditionId, request.text,

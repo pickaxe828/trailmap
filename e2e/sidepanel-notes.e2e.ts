@@ -33,6 +33,7 @@ test('page notes follow the active Visit, share one undo per edit, and can be fo
   await note.fill(ORIGINAL);
   await note.blur();
   await expect(saved).toBeVisible();
+  expect((await readCapture('visits')).find(({ url }) => url === article.url())?.engagement).toBe('read');
   await proof(panel, 'article-note-saved');
   await note.fill('Rewriting the same note');
   await expect(saved).toBeVisible(); // First debounce fires while the field stays focused.

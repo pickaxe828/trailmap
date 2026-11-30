@@ -60,8 +60,7 @@ type VideoEnvironment = {
   fetchWatchHtml?: (url: string) => Promise<string>;
 };
 
-export async function extractVideoText({ document, url, fetchWatchHtml }: VideoEnvironment): Promise<ReturnType<typeof capPageText> | null> {
-  const videoId = youtubeWatchId(url);
+export async function extractVideoText({ document, url, fetchWatchHtml }: VideoEnvironment, videoId = youtubeWatchId(url)): Promise<ReturnType<typeof capPageText> | null> {
   if (!videoId) return null;
   for (const script of document.scripts) {
     const text = parsePlayerResponse(script.textContent ?? '', videoId);

@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { Transition, Visit } from '@trailmap/shared';
+import { createCorrections } from '../corrections/corrections';
+import { CORRECTION_MESSAGE } from '../corrections/messages';
+import { createCorrectionService } from '../corrections/service';
 import { openTrailmapDb, type TrailmapDb } from '../db/db';
+import { JOB_PRIORITY } from '../jobs/queue';
 import { canonicalizeUrl } from './canonical';
 import { VisitRecorder, type VisitChange } from './recorder';
 import type { NavTransitionQualifier, NavTransitionType } from './events';
+import { newPage } from './pages';
 import { MemoryStateStore } from './state-store';
 import { FakeBrowser, FakeClock } from './testing';
 
@@ -67,6 +72,57 @@ test('a Visit updates engagement from time, scroll and selection, then stops acc
   await browser.tick();
   expect(await byUrl(first)).toMatchObject({ activeMs: 45_000, engagement: 'read' });
   expect(await byUrl(second)).toMatchObject({ activeMs: 60_001, engagement: 'read' });
+});
+
+function pageNoteEditor(visitId: string) {
+  const service = createCorrectionService({
+    db, recorder, corrections: createCorrections({ db, now: clock.now, newId: () => `id${++nextId}` }),
+    isIncognitoTab: async () => false,
+    privacy: { getSettings: () => ({ paused: false, skippedHosts: [] }), setSiteSkipped: async () => {} },
+  });
+  return (text: string) => service.handle({ type: CORRECTION_MESSAGE, action: 'note', nodeId: visitId, text, sessionId: 'edit' });
+}
+
+test.each([
+  ['article', `${LEARN}/article`],
+  ['YouTube video', 'https://www.youtube.com/watch?v=aaaaaaaaaaa'],
+  ['PDF', 'https://papers.test/download'],
+  ['forum thread', 'https://news.ycombinator.com/item?id=4242001'],
+] as const)('saving a page note marks the %s Visit read, even after deleting the note', async (kind, url) => {
+  await browser.focusWindow(WINDOW);
+  await browser.activateTab(TAB, WINDOW);
+  await browser.commit(TAB, url);
+  if (kind === 'PDF') await browser.reportPageContent(TAB, url, { kind: 'probe', pdf: true, sourceHash: 'a'.repeat(64) });
+  const visit = recorder.getCurrentVisit(TAB)!;
+  const { canonicalUrl } = visit;
+  await db.pages.put({ ...newPage(canonicalUrl, 'Captured text', 'hash'), sourceVisitId: visit.id, sourceUrl: url });
+  const save = pageNoteEditor(visit.id);
+
+  expect(await save('   ')).toBe(true);
+  expect((await byUrl(url))?.engagement).toBe('bounced');
+  expect(await db.jobs.count()).toBe(0);
+  expect(await save('Something worth remembering')).toBe(true);
+  expect(recorder.getCurrentVisit(TAB)?.engagement).toBe('read');
+  expect((await byUrl(url))?.engagement).toBe('read');
+  expect(await db.jobs.toArray()).toMatchObject([{ kind: 'page_enrichment', priority: JOB_PRIORITY.readPage }]);
+
+  expect(await save('')).toBe(true);
+  expect(await db.notes.count()).toBe(0);
+  clock.advance(1_000);
+  await browser.tick();
+  expect((await byUrl(url))?.engagement).toBe('read');
+});
+
+test('an AI Mode reply does not overwrite read engagement earned by a page note', async () => {
+  const url = 'https://www.google.com/search?q=causal+history&udm=50';
+  await browser.commit(TAB, url);
+  await browser.reportPageContent(TAB, url, { kind: 'ai-submit', turnId: 'one', question: 'What is a tombstone?' });
+  const visit = recorder.getCurrentVisit(TAB)!;
+  expect(visit.engagement).toBe('skimmed');
+  expect(await pageNoteEditor(visit.id)('A question to come back to.')).toBe(true);
+  await browser.reportPageContent(TAB, url, { kind: 'ai-result', turnId: 'one', result: { answer: 'A deletion marker.', citations: [] } });
+  expect(await db.visits.get(visit.id)).toMatchObject({ engagement: 'read' });
+  expect((await db.pages.get(visit.canonicalUrl))?.aiTurns).toMatchObject([{ answer: 'A deletion marker.' }]);
 });
 
 test('pausing ends the active Visit and resuming does not admit its stale content', async () => {

@@ -4,7 +4,7 @@
  * worker. A Chromium service worker cannot, which is why this does not run in the background there.
  */
 import * as pdfjs from 'pdfjs-dist';
-import { readPdf, type PdfText } from './pdf';
+import { pdfExtractor, type PdfText } from './pdf';
 import { READ_PDF_MESSAGE, type ReadPdfReply } from './pdf-messages';
 
 /** `workerUrl` is the extension-relative path of the bundled pdf.js worker (see `pdf-worker-url.ts`). */
@@ -12,7 +12,7 @@ export function usePdfWorker(workerUrl: string) {
   pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(workerUrl);
 }
 
-export const readPdfLocally = (url: string): Promise<PdfText | null> => readPdf(url, { pdfjs });
+export const readPdfLocally = (url: string): Promise<PdfText | null> => pdfExtractor.read(url, { pdfjs });
 
 /** The offscreen side of `platform/pdf.ts`. Only the extension's own background page may ask. */
 export function serveReadPdfRequests() {

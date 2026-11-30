@@ -100,3 +100,5 @@ export async function readPdf(url: string, deps: { fetch?: typeof fetch; pdfjs: 
     return null;
   }
 }
+
+export const pdfExtractor = { context: 'background', read: readPdf } as const;

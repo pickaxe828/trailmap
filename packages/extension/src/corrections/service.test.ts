@@ -23,6 +23,7 @@ const service = ({ paused = false, incognito = false } = {}) => {
       getCurrentVisit: (tabId) => (tabId === 7 ? { id: 'a' } : undefined),
       isWaitingForAiModeQuestion: () => false,
       forgetVisits: async (remove) => { forgetCalls++; return remove(); },
+      savePageNote: (_visitId, save) => save(),
     },
     privacy: {
       getSettings: () => ({ paused, skippedHosts: [...skipped, 'already.example'] }),
