@@ -30,17 +30,17 @@ export function readExpedition(db: TrailmapDb, id: string) {
       readExpeditions(db),
     ]);
     const pages = await db.pages.bulkGet([...new Set(visits.map(({ canonicalUrl }) => canonicalUrl))]);
-    const pageNotes = new Map(pages.flatMap((page) => page ? [[page.canonicalUrl, {
+    const pageSummaries = new Map(pages.flatMap((page) => page ? [[page.canonicalUrl, {
       summary: page.summary, takeaways: page.takeaways, aiTurns: page.aiTurns,
     }] as const] : []));
-    const summaries = new Map([...pageNotes].map(([url, { summary }]) => [url, summary]));
+    const summaries = new Map([...pageSummaries].map(([url, { summary }]) => [url, summary]));
     const alternatives = expeditions.filter((other) => other.id !== id).map(({ id, title }) => ({ id, title }));
     // The user's note on a stop, by its Trail node id (a search is its Visit, or `query:<id>` when it has none).
     const nodeOf = new Map([...visits.map(({ id }) => [id, id] as const),
       ...queries.map((query) => [query.id, query.visitId ?? `query:${query.id}`] as const)]);
     const stopNotes = new Map((await db.notes.where('nodeId').anyOf([...nodeOf.keys()]).toArray())
       .flatMap(({ nodeId, text }) => text.trim() ? [[nodeOf.get(nodeId)!, text.trim()] as const] : []));
-    return { expedition, visits, graph: buildExpeditionTrail(visits, queries), pageNotes, summaries, alternatives, stopNotes };
+    return { expedition, visits, graph: buildExpeditionTrail(visits, queries), pageSummaries, summaries, alternatives, stopNotes };
   });
 }
 

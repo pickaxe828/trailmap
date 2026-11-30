@@ -53,7 +53,7 @@ test('autosaves across worker wakeups give one Recent change that restores the o
   await corrections().note('a', 'New draft', edit);
   await corrections().note('a', 'A better explanation', edit);
   const changes = await readRecentChanges(db);
-  expect(changes.map(({ label }) => label)).toEqual(['Edited page note', 'Edited page note']);
+  expect(changes.map(({ label }) => label)).toEqual(['Edited My notes', 'Edited My notes']);
   const undo = createExpeditionsCorrections(options());
   expect(await undo({ action: 'undo', correctionId: changes[0]!.id })).not.toBeNull();
   expect((await db.notes.where('nodeId').equals('a').first())?.text).toBe('Original thought');

@@ -66,7 +66,7 @@ const mock = startMockOAuth(async (request) => {
     return Response.json({ error: { code: 'subscription_sharing_usage_unavailable', message: 'private provider detail' } }, { status: 503 });
   }
   if (task === 'expedition_wrap_up' || task === 'field_notes') {
-    // Wrap-up inputs carry Page notes, never Page text.
+    // Wrap-up inputs carry Page summaries, never Page text.
     const input = JSON.parse(text) as { trail: { ref: string; summary?: string; contentKind?: string }[] };
     const page = input.trail.find((entry) => entry.summary);
     const ai = input.trail.find((entry) => entry.contentKind === 'ai_conversation');

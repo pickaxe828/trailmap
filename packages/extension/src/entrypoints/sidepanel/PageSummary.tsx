@@ -6,9 +6,9 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { Page } from '@trailmap/shared';
 
-export function PageNotes({ summary, takeaways }: Pick<Page, 'summary' | 'takeaways'>) {
+export function PageSummary({ summary, takeaways }: Pick<Page, 'summary' | 'takeaways'>) {
   return (
-    <Collapsible trigger={<Text weight="semibold">Generated page notes</Text>} defaultIsOpen={false}>
+    <Collapsible trigger={<Text weight="semibold">Page summary</Text>} defaultIsOpen={false}>
       <VStack gap={2}>
         <Text as="p">{summary}</Text>
         <List density="compact" listStyle="disc" edge="flush" header={<Heading level={3}>Key takeaways</Heading>}>

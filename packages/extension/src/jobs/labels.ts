@@ -3,7 +3,7 @@ import type { RequestErrorCode } from '../companion/client';
 import { isModelJob, type ModelJobKind } from './types';
 
 export const MODEL_JOB_LABELS: Record<ModelJobKind, string> = {
-  page_enrichment: 'Page notes',
+  page_enrichment: 'Page summary',
   expedition_wrap_up: 'Expedition wrap-up',
   field_notes: 'Field notes',
   merge_verdict: 'Concept matching',

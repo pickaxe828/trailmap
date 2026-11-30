@@ -49,7 +49,7 @@ test('Wrap up titles the Expedition, writes field notes with citations and loose
   const calls = await (await fetch(mockOrigin + '/test/calls')).json() as { text?: { format: { name: string } }; input: { content: string }[] }[];
   const wrapUpCall = calls.find((call) => call.text?.format.name === 'expedition_wrap_up')!;
   expect(wrapUpCall.input[0]!.content).not.toContain('unread.test');
-  // Page notes and the user's highlight go out; the captured Page text does not.
+  // Page summaries and the user's highlight go out; the captured Page text does not.
   expect(wrapUpCall.input[0]!.content).toContain('Tombstones retain deletion history across replicas.');
   expect(wrapUpCall.input[0]!.content).not.toContain('This paragraph appears');
   expect(JSON.parse(wrapUpCall.input[0]!.content).trail[0]).not.toHaveProperty('text');

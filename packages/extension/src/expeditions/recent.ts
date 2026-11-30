@@ -13,7 +13,7 @@ const quote = (titles: string[]) => {
 };
 
 function describe(kind: string, data: Logged): string {
-  if (kind === 'note') return 'Edited page note';
+  if (kind === 'note') return 'Edited My notes';
   const titles = (data.selected ?? []).flatMap((id) => data.snapshot?.expeditions?.find((item) => item.id === id)?.title ?? []);
   const names = titles.length ? quote(titles) : 'expeditions';
   switch (data.action ?? kind.replace('expeditions-', '')) {

@@ -77,7 +77,7 @@ export function wrapUpHandlers(
     return { ...base, sameDay };
   }
 
-  /** Page notes are the raw material; finish the ones still queued before summarising the trail. */
+  /** Page summaries are the raw material; finish the ones still queued before summarising the trail. */
   async function waitingOnPages(s: TrailSources, settings: RecordingSettings) {
     const sourceById = new Map(s.sourceVisits.map((visit) => [visit.id, visit]));
     const pending = s.pages.filter((page) => page.enrichedAt === null && s.visits.some((visit) =>

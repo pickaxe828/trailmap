@@ -27,7 +27,7 @@ async function ask(page: Page, question: string) {
   await page.getByRole('button', { name: 'Send' }).click();
 }
 
-modelTest('AI Mode shows the same page note editor after a conversation is captured', async ({
+modelTest('AI Mode shows the same My notes editor after a conversation is captured', async ({
   context, openExtensionPage, installCompanion, aiModeScreened, readCapture,
 }) => {
   await routeGoogle(context);
@@ -45,13 +45,13 @@ modelTest('AI Mode shows the same page note editor after a conversation is captu
   await expect.poll(conversation, { timeout: 0 }).toMatchObject({ aiTurns: [{ question: FIRST, answer: expect.stringContaining('Air scatters') }] });
   await ask(google, NEXT);
   await expect.poll(conversation, { timeout: 0 }).toMatchObject({ summary: 'The AI conversation explains Rayleigh scattering.' });
-  const note = thisPage.getByRole('textbox', { name: 'Page note' });
+  const note = thisPage.getByRole('textbox', { name: 'My notes' });
   const text = '**Rayleigh scattering**\n\nFind a source that explains the wavelength dependence.';
   await note.fill(text);
   await expect(thisPage.getByRole('status')).toHaveText('Saved');
   const ai = (await readCapture('visits')).find(({ aiConversation }) => aiConversation);
   expect(await readCapture('notes')).toMatchObject([{ nodeId: ai?.id, text }]);
-  await expect(thisPage.getByRole('button', { name: 'Generated page notes' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(thisPage.getByRole('button', { name: 'Page summary' })).toHaveAttribute('aria-expanded', 'false');
   const dir = process.env.NOTES_PROOF_DIR;
   if (dir) for (const colorScheme of ['light', 'dark'] as const) {
     await panel.emulateMedia({ colorScheme });
@@ -112,7 +112,7 @@ test('Google results and passive AI Mode never store reply text; a broken typed 
   expect(await readCapture('visits')).toEqual([]);
 });
 
-test('entering AI Mode from a recorded Google Query starts a child stop and enables page notes', async ({
+test('entering AI Mode from a recorded Google Query starts a child stop and enables My notes', async ({
   context, readCapture, openExtensionPage, aiModeScreened,
 }) => {
   await routeGoogle(context);
@@ -135,7 +135,7 @@ test('entering AI Mode from a recorded Google Query starts a child stop and enab
   const parent = visits.find(({ id }) => id === ai?.parentVisitId);
   expect(parent?.url).toBe(search);
   expect(JSON.stringify(visits)).not.toContain('fixture-mode-marker');
-  await expect(thisPage.getByRole('textbox', { name: 'Page note' })).toBeVisible();
+  await expect(thisPage.getByRole('textbox', { name: 'My notes' })).toBeVisible();
   await expect(thisPage.getByRole('heading', { name: 'Google AI Mode · AI-generated' })).toBeVisible();
   if (process.env.AI_MODE_PROOF_DIR) for (const colorScheme of ['light', 'dark'] as const) {
     await panel.emulateMedia({ colorScheme });
@@ -219,7 +219,7 @@ test('a saved-page AI Mode conversation shows all three answers and the latest f
   }
   if (process.env.AI_MODE_PROOF_DIR) {
     await google.bringToFront();
-    await expect(panel.getByRole('region', { name: 'This page' }).getByRole('textbox', { name: 'Page note' })).toBeVisible();
+    await expect(panel.getByRole('region', { name: 'This page' }).getByRole('textbox', { name: 'My notes' })).toBeVisible();
     await summary.scrollIntoViewIfNeeded();
     for (const colorScheme of ['light', 'dark'] as const) {
       await detail.emulateMedia({ colorScheme });
