@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { expeditionsSections } from './sections';
+import { expeditionsDateSections, expeditionsSections } from './sections';
 
 function sections(now: string, zone: string, dates: string[]) {
   return expeditionsSections(dates, Date.parse, Date.parse(now), zone)
@@ -47,5 +47,33 @@ test('Expeditions archives begin after day 30 and group by local calendar month 
     ['Earlier this month', false, [thirtyDaysAgo]],
     ['December 2025', true, [december]],
     ['November 2025', true, [novemberEnd, novemberStart]],
+  ]);
+});
+
+function split(now: string, zone: string, learning: string[], nonLearning: string[]) {
+  return expeditionsDateSections(learning, Date.parse, nonLearning, Date.parse, Date.parse(now), zone)
+    .map(({ label, collapsed, items, nonLearning }) => [label, collapsed, items, nonLearning]);
+}
+
+test('each date section carries its own Non-learning items, bucketed by the same local date', () => {
+  expect(split('2026-05-13T20:00:00Z', 'UTC',
+    ['2026-05-13T10:00:00Z', '2026-05-12T10:00:00Z'], ['2026-05-13T09:00:00Z', '2026-05-12T09:00:00Z', '2026-05-11T09:00:00Z'])).toEqual([
+    ['Today', false, ['2026-05-13T10:00:00Z'], ['2026-05-13T09:00:00Z']],
+    ['Yesterday', false, ['2026-05-12T10:00:00Z'], ['2026-05-12T09:00:00Z']],
+    ['Earlier this week', false, [], ['2026-05-11T09:00:00Z']],
+  ]);
+});
+
+test('a date with only Non-learning items still gets a section, in date order', () => {
+  expect(split('2026-05-13T20:00:00Z', 'UTC', ['2026-05-10T10:00:00Z'], ['2026-05-13T09:00:00Z'])).toEqual([
+    ['Today', false, [], ['2026-05-13T09:00:00Z']],
+    ['Earlier this week', false, ['2026-05-10T10:00:00Z'], []],
+  ]);
+});
+
+test('an archive month holds its own Non-learning items and stays collapsed', () => {
+  expect(split('2026-05-13T20:00:00Z', 'UTC', ['2026-02-10T10:00:00Z'], ['2026-02-11T09:00:00Z', '2026-01-02T09:00:00Z'])).toEqual([
+    ['February 2026', true, ['2026-02-10T10:00:00Z'], ['2026-02-11T09:00:00Z']],
+    ['January 2026', true, [], ['2026-01-02T09:00:00Z']],
   ]);
 });

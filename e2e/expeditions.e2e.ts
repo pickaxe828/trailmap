@@ -26,7 +26,10 @@ test('the Expeditions page groups Expeditions and Threads into newest-first date
       expedition('yesterday', 'Clock skew', start - day),
       expedition('overnight', 'Distributed clocks', start - day, { endedAt: start }),
       expedition('today', 'Logical clocks', start + 1000),
+      expedition('unclassified', 'Photovoltaic cells', start + 2000, { kind: 'unclassified' }),
       expedition('non_learning', 'Buy a desk lamp', start - day, { kind: 'non_learning' }),
+      expedition('non-learning-today', 'Compare hotel prices', start + 3000, { kind: 'non_learning' }),
+      expedition('non-learning-april', 'Renew a passport', start - 40 * day, { kind: 'non_learning' }),
       expedition('old-order', 'Order a charger', october, { kind: 'non_learning' }),
     ],
     threads: [{ id: 'clocks', title: 'Clocks and causality', question: null, lastActiveAt: start - 4 * day,
@@ -34,37 +37,54 @@ test('the Expeditions page groups Expeditions and Threads into newest-first date
   });
   const expeditionsPage = await openExtensionPage('expeditions.html');
   const headings = expeditionsPage.getByRole('heading', { level: 3 });
-  await expect(headings).toHaveText(['Today (2)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)', 'October 2024 (1)']);
-  await expect(expeditionsPage.getByRole('region', { name: 'Today (2)', exact: true }).getByRole('heading', { level: 4 }))
-    .toHaveText(['Logical clocks', 'Distributed clocks']);
+  await expect(headings).toHaveText(['Today (3)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
+    'April 2025 (0)', 'October 2024 (1)']);
+  // There is no separate "Other browsing" pile, and no page-level Non-learning block.
+  await expect(expeditionsPage.getByText('Other browsing')).toHaveCount(0);
+  await expect(expeditionsPage.getByRole('heading', { level: 2, name: /Non-learning/ })).toHaveCount(0);
+  // Each section's heading counts only its Learning and Unclassified cards and Threads; the subsection has its own count.
+  const today = expeditionsPage.getByRole('region', { name: 'Today (3)', exact: true });
+  await expect(today.getByRole('heading', { level: 4 })).toHaveText(['Photovoltaic cells', 'Logical clocks', 'Distributed clocks', 'Non-learning (1)']);
+  const yesterday = expeditionsPage.getByRole('region', { name: 'Yesterday (1)', exact: true });
+  await expect(yesterday.getByRole('button', { name: 'Non-learning (1)' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(today.getByRole('button', { name: 'Non-learning (1)' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(expeditionsPage.getByRole('link', { name: 'Compare hotel prices' })).toBeHidden();
+  await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
+  // The Unclassified card stays in the main grid with its prompt.
+  await expect(today.getByRole('button', { name: 'Mark as learning', exact: true })).toBeVisible();
   await expect(expeditionsPage.getByRole('region', { name: 'Earlier this week (1)' }).getByRole('link', { name: 'Clocks and causality' })).toBeVisible();
+  // Older months stay collapsed; expanding one shows its own collapsed Non-learning subsection.
   const archive = expeditionsPage.getByRole('button', { name: 'October 2024 (1)' });
   await expect(archive).toHaveAttribute('aria-expanded', 'false');
   await expect(expeditionsPage.getByRole('link', { name: 'Replica convergence' })).toBeHidden();
-  const other = expeditionsPage.getByRole('button', { name: 'Non-learning (2)' });
-  await expect(other).toHaveAttribute('aria-expanded', 'false');
-  await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
+  await expect(expeditionsPage.getByRole('button', { name: 'Non-learning (1)' })).toHaveCount(2);
 
   await expeditionsPage.setViewportSize({ width: 1280, height: 1040 });
   await expeditionsPage.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   const shot = (name: string) => expeditionsPage.screenshot({ path: process.env.DATE_SECTIONS_PROOF_DIR
     ? join(process.env.DATE_SECTIONS_PROOF_DIR, name) : info.outputPath(name) });
   await expeditionsPage.getByRole('heading', { name: 'Browse by date', exact: true }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
-  await shot('date-sections.png');
+  await shot('non-learning-collapsed-light.png');
+  await expeditionsPage.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await shot('non-learning-collapsed-dark.png');
+  await expeditionsPage.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await archive.press('Enter');
   await expect(expeditionsPage.getByRole('link', { name: 'Replica convergence' })).toBeVisible();
-  await other.click();
-  // The same dates in Non-learning are independent of the main list’s disclosure state.
-  await expect(headings).toHaveText(['Today (2)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
-    'October 2024 (1)', 'Yesterday (1)', 'October 2024 (1)']);
-  await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeVisible();
+  const october2024 = expeditionsPage.getByRole('region', { name: 'October 2024 (1)', exact: true });
+  const archiveNonLearning = october2024.getByRole('button', { name: 'Non-learning (1)' });
+  await expect(archiveNonLearning).toHaveAttribute('aria-expanded', 'false');
   await expect(expeditionsPage.getByRole('link', { name: 'Order a charger' })).toBeHidden();
-  await expeditionsPage.getByRole('button', { name: 'October 2024 (1)' }).last().click();
-  const olderNonLearning = expeditionsPage.getByRole('link', { name: 'Order a charger' });
-  await expect(olderNonLearning).toBeVisible();
+  await today.getByRole('button', { name: 'Non-learning (1)' }).click();
+  await expect(expeditionsPage.getByRole('link', { name: 'Compare hotel prices' })).toBeVisible();
+  // The heading counts are unchanged by expanding a subsection.
+  await expect(headings).toHaveText(['Today (3)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
+    'April 2025 (0)', 'October 2024 (1)']);
+  await expeditionsPage.getByRole('heading', { name: 'Browse by date', exact: true }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+  await shot('non-learning-expanded-light.png');
   await expeditionsPage.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await olderNonLearning.scrollIntoViewIfNeeded();
-  await shot('date-sections-non-learning.png');
+  await shot('non-learning-expanded-dark.png');
+  await archiveNonLearning.click();
+  await expect(expeditionsPage.getByRole('link', { name: 'Order a charger' })).toBeVisible();
 });
 
 test('the Expeditions page opens from the side panel and shows the newest Expeditions first, with Non-learning collapsed', async ({ context, openExtensionPage }, info) => {
@@ -76,8 +96,8 @@ test('the Expeditions page opens from the side panel and shows the newest Expedi
   ] });
   const [expeditionsPage] = await Promise.all([context.waitForEvent('page'), panel.getByRole('link', { name: 'Open Expeditions' }).click({ timeout: 5000 })]);
   await expect(expeditionsPage.getByRole('heading', { name: 'Expeditions', exact: true })).toBeVisible();
-  await expect(expeditionsPage.getByRole('heading', { level: 4 })).toHaveText(['Tombstones in CRDTs', 'Vector clocks']);
-  const other = expeditionsPage.getByRole('button', { name: /Non-learning/ });
+  await expect(expeditionsPage.getByRole('heading', { level: 4 })).toHaveText(['Tombstones in CRDTs', 'Vector clocks', 'Non-learning (1)']);
+  const other = expeditionsPage.getByRole('button', { name: 'Non-learning (1)' });
   await expect(other).toHaveAttribute('aria-expanded', 'false');
   await expect(expeditionsPage.getByRole('link', { name: 'Buy a desk lamp' })).toBeHidden();
   await expeditionsPage.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'expeditions.png') : info.outputPath('expeditions.png') });
@@ -234,6 +254,22 @@ test('an unclassified Expedition card has one Mark as learning action and activa
   await mark.click();
   await expect(card.getByText('Learning', { exact: true })).toBeVisible();
   await expect(expeditionsPage).toHaveURL(/expeditions\.html$/);
+});
+
+test('a Non-learning card inside a subsection can be selected and marked as learning', async ({ openExtensionPage }) => {
+  const setup = await openExtensionPage('sidepanel.html');
+  await seedCapture(setup, { expeditions: [expedition('lamp', 'Buy a desk lamp', start, { kind: 'non_learning' })] });
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  const today = expeditionsPage.getByRole('region', { name: 'Today (0)', exact: true });
+  await today.getByRole('button', { name: 'Non-learning (1)' }).click();
+  await expeditionsPage.getByRole('button', { name: 'Select', exact: true }).click();
+  const checkbox = expeditionsPage.getByRole('checkbox', { name: 'Select Buy a desk lamp' });
+  await checkbox.focus();
+  await checkbox.press('Space');
+  await expect(checkbox).toBeChecked();
+  await expeditionsPage.getByRole('region', { name: 'Expedition selection' }).getByRole('button', { name: 'Mark as learning' }).click();
+  await expect(expeditionsPage.getByRole('region', { name: 'Today (1)', exact: true }).getByRole('link', { name: 'Buy a desk lamp' })).toBeVisible();
+  await expect(expeditionsPage.getByRole('button', { name: /Non-learning/ })).toHaveCount(0);
 });
 
 test('select cards across date sections to start a thread, then drop an expedition from another section on it', async ({ openExtensionPage }, info) => {
