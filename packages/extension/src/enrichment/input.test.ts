@@ -19,7 +19,7 @@ const page = { ...newPage(visit.canonicalUrl, 'Causal history.', 'hash'), source
 
 test('enrichment sends the canonical URL, important Highlights and the provisional Expedition title', () => {
   const input = buildEnrichmentInput({ visit, page, highlights: [highlight], expedition, root, parent }, { paused: false, skippedHosts: [] });
-  expect(input).toEqual({
+  expect(input?.input).toEqual({
     title: 'Deleting items', url: 'https://docs.test/delete', text: 'Causal history.',
     highlights: [{ text: 'Keep the marker', important: true }],
     drivingQuestion: 'CRDT deletion', parentTitle: 'Replicated lists',
@@ -32,7 +32,7 @@ test('use the driving question when available, omit skipped/private context and 
     highlights: [highlight, { ...highlight, id: 'h2', visitId: 'parent', text: 'Unrelated' }],
     expedition: { ...expedition, drivingQuestion: 'How do deletes work?' }, root, parent,
   }, { paused: false, skippedHosts: ['learn.test'] });
-  expect(input).toMatchObject({
+  expect(input?.input).toMatchObject({
     text: '🌱'.repeat(3_000), highlights: [{ text: 'Keep the marker', important: true }],
     drivingQuestion: 'How do deletes work?', parentTitle: null,
   });
@@ -47,7 +47,7 @@ test('a YouTube watch Page sends title and description as video input through th
   const url = 'https://www.youtube.com/watch?v=aaaaaaaaaaa';
   const video = { ...visit, url, canonicalUrl: url, title: 'LSM trees', watchMs: 50_000, parentVisitId: null };
   const description = { ...newPage(url, 'LSM trees A walkthrough of memtables and compaction.', 'hash'), sourceUrl: url };
-  expect(buildEnrichmentInput({ visit: video, page: description, highlights: [] }, { paused: false, skippedHosts: [] }))
+  expect(buildEnrichmentInput({ visit: video, page: description, highlights: [] }, { paused: false, skippedHosts: [] })?.input)
     .toMatchObject({ contentKind: 'video', text: 'LSM trees A walkthrough of memtables and compaction.' });
   for (const settings of [{ paused: true, skippedHosts: [] }, { paused: false, skippedHosts: ['youtube.com'] }]) {
     expect(buildEnrichmentInput({ visit: video, page: description, highlights: [] }, settings)).toBeUndefined();
@@ -58,7 +58,7 @@ test('a PDF Page is sent as a pdf document, through the same privacy gate as any
   const url = 'https://papers.test/lsm.pdf';
   const paper = { ...visit, url, canonicalUrl: url, title: 'LSM trees', pdf: true as const, parentVisitId: null };
   const text = { ...newPage(url, 'A memtable buffers writes.', 'hash'), sourceUrl: url };
-  expect(buildEnrichmentInput({ visit: paper, page: text, highlights: [] }, { paused: false, skippedHosts: [] }))
+  expect(buildEnrichmentInput({ visit: paper, page: text, highlights: [] }, { paused: false, skippedHosts: [] })?.input)
     .toMatchObject({ contentKind: 'pdf', title: 'LSM trees', url, text: 'A memtable buffers writes.' });
   for (const settings of [{ paused: true, skippedHosts: [] }, { paused: false, skippedHosts: ['papers.test'] }]) {
     expect(buildEnrichmentInput({ visit: paper, page: text, highlights: [] }, settings)).toBeUndefined();
@@ -73,7 +73,7 @@ test('a forum thread is sent as contentKind forum, through the same privacy gate
     const thread = { ...visit, url, canonicalUrl: url, title: 'LSM trees', parentVisitId: null };
     const text = { ...newPage(url, 'Why compaction?\n- Size-tiered favours writes.', 'hash'), sourceUrl: url };
     const settings = { paused: false, skippedHosts: [], redditThreads: true };
-    expect(buildEnrichmentInput({ visit: thread, page: text, highlights: [] }, settings))
+    expect(buildEnrichmentInput({ visit: thread, page: text, highlights: [] }, settings)?.input)
       .toMatchObject({ contentKind: 'forum', text: 'Why compaction?\n- Size-tiered favours writes.' });
     for (const blocked of [{ ...settings, paused: true }, { ...settings, skippedHosts: [new URL(url).hostname] }, { ...settings, redditThreads: false }]) {
       if (blocked.redditThreads === false && url.includes('ycombinator')) continue; // HN needs no opt-in

@@ -10,7 +10,8 @@ import { discardJobs } from '../jobs/testing';
 import { describeExpedition } from '../threads/match';
 import { updateLivingNote } from '../threads/living-note';
 import { newThread, refreshThread } from '../threads/model';
-import { NOTES_DEBOUNCE_MS, readNotesSources } from './enqueue';
+import { readNotesSources } from '../privacy/my-notes-source';
+import { NOTES_DEBOUNCE_MS } from './enqueue';
 import { enrichNotes, type NotesRequester } from './handler';
 import { buildNotesInput } from './input';
 

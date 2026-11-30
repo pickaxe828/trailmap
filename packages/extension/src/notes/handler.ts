@@ -7,8 +7,8 @@ import type { TrailmapDb } from '../db/db';
 import type { Embedder } from '../embeddings/embedder';
 import type { JobHandlers } from '../jobs/queue';
 import { requestModel } from '../llm/dispatch';
+import { myNotesSourceTables, readNotesSources } from '../privacy/my-notes-source';
 import type { RecordingSettings } from '../privacy/policy';
-import { readNotesSources } from './enqueue';
 import { buildNotesInput } from './input';
 
 const schemaName = 'notes_enrichment';
@@ -24,7 +24,7 @@ export type NotesRequester = (...args: Parameters<typeof requestModel>) => Promi
 /** `notes_enrichment`: concepts and relations from the user's own notes, stored as `learned` evidence (PLAN §4.5a). */
 export function enrichNotes(db: TrailmapDb, getSettings: () => RecordingSettings, embedder: Embedder,
   { request = requestModel, now = Date.now }: { request?: NotesRequester; now?: () => number } = {}): JobHandlers['notes_enrichment'] {
-  const tables = [db.expeditions, db.visits, db.queries, db.notes, db.jobs];
+  const tables = [...myNotesSourceTables(db), db.jobs];
   return async (job, route) => {
     const { expeditionId } = job.payload;
     const prepare = async () => {

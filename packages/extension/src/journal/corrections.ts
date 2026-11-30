@@ -3,7 +3,7 @@ import { createCorrections, type CorrectionsOptions } from '../corrections/corre
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import { enqueueThreadMatch } from '../threads/match';
 import { clearThreadJobs, newThread, readThreadMembers, refreshThread, sessionEnd, THREAD_WINDOW } from '../threads/model';
-import { readNotesProvenance } from '../threads/provenance';
+import { notesProvenanceTables, readNotesProvenance } from '../privacy/field-notes-source';
 import type { JournalAction } from './messages';
 import { planOrganisation } from './organise';
 import { dismissed, mergeSuggestionsByExpedition } from './suggestions';
@@ -41,7 +41,7 @@ type Undo = {
 export function createJournalCorrections(options: CorrectionsOptions) {
   const { db, now, newId } = options;
   const corrections = createCorrections(options);
-  const tables = [db.expeditions, db.threads, db.jobs, db.visits, db.queries, db.notes, db.pages, db.corrections];
+  const tables = [...new Set([db.expeditions, db.threads, db.jobs, db.visits, db.queries, db.notes, db.corrections, ...notesProvenanceTables(db)])];
 
   async function snapshot(scope: string[], threadIds: string[], merge: boolean): Promise<Snapshot> {
     return {

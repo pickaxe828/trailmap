@@ -1,21 +1,10 @@
 import type { TrailmapDb } from '../db/db';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import { removeLearnedEvidence } from '../concepts/learned';
-import { collectMyNotes, type NotesSources } from './input';
+import { collectMyNotes, myNotesSourceTables, readNotesSources } from '../privacy/my-notes-source';
 
 /** Writing is bursty: wait for a pause before asking a model about the notes. */
 export const NOTES_DEBOUNCE_MS = 60_000;
-
-export async function readNotesSources(db: TrailmapDb, expeditionId: string): Promise<NotesSources | undefined> {
-  const expedition = await db.expeditions.get(expeditionId);
-  if (!expedition) return;
-  const [visits, queries] = await Promise.all([
-    db.visits.where('expeditionId').equals(expeditionId).toArray(),
-    db.queries.where('expeditionId').equals(expeditionId).toArray(),
-  ]);
-  const notes = await db.notes.where('nodeId').anyOf([...visits.map(({ id }) => id), ...queries.map(({ id }) => id)]).toArray();
-  return { expedition, visits, queries, notes };
-}
 
 /**
  * Call inside a write transaction over expeditions, visits, queries, notes, jobs, conceptEvidence, concepts and edges
@@ -47,7 +36,7 @@ export async function enqueueAllMyNotes(db: TrailmapDb, now: number) {
   const stops = [...(await db.visits.bulkGet(stopIds)), ...(await db.queries.bulkGet(stopIds))];
   for (const stop of stops) if (stop?.expeditionId) ids.add(stop.expeditionId);
   for (const id of ids) {
-    await db.transaction('rw', [db.expeditions, db.visits, db.queries, db.notes, db.jobs, db.conceptEvidence, db.concepts, db.edges],
+    await db.transaction('rw', [...myNotesSourceTables(db), db.jobs, db.conceptEvidence, db.concepts, db.edges],
       () => enqueueNotesEnrichment(db, id, now, 0));
   }
 }

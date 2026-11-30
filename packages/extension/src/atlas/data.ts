@@ -16,12 +16,14 @@ function isAtlasVisit(visit: Visit, expeditions: ReadonlyMap<string, Expedition>
   return !visit.privacyBlocked && (!visit.expeditionId || expeditions.get(visit.expeditionId)?.kind !== 'errand');
 }
 
+export const atlasTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts, db.edges, db.expeditions, db.threads];
+
 /**
  * `concepts` are what the user learned or studied; `seen` only glimpsed, shown when asked; `dismissed` is hidden by
  * "I didn't learn this". Errands cannot make a Concept visible, increase its exposure, or support an Atlas Edge.
  */
 export function readAtlas(db: TrailmapDb) {
-  return db.transaction('r', [db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts, db.edges, db.expeditions, db.threads], async () => {
+  return db.transaction('r', atlasTables(db), async () => {
     const known = await db.concepts.toArray();
     const rows = await db.conceptEvidence.toArray();
     const edges = await db.edges.where('to').anyOf(known.map(({ id }) => id)).filter((edge) => edge.evidence.length > 0).toArray();
