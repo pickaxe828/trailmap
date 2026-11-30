@@ -74,13 +74,18 @@ test('a Visit updates engagement from time, scroll and selection, then stops acc
   expect(await byUrl(second)).toMatchObject({ activeMs: 60_001, engagement: 'read' });
 });
 
-function pageNoteEditor(visitId: string) {
+/** The side panel's My notes editor for the Expedition the Visit belongs to. */
+async function myNotesEditor(visitId: string) {
+  await db.expeditions.put({ id: 'exp', title: 'Notes', drivingQuestion: null, kind: 'learning', startedAt: 1, endedAt: null,
+    fieldNotes: null, userEdited: false, threadId: null });
+  await db.visits.update(visitId, { expeditionId: 'exp' });
   const service = createCorrectionService({
     db, recorder, corrections: createCorrections({ db, now: clock.now, newId: () => `id${++nextId}` }),
     isIncognitoTab: async () => false,
     privacy: { getSettings: () => ({ paused: false, skippedHosts: [] }), setSiteSkipped: async () => {} },
   });
-  return (text: string) => service.handle({ type: CORRECTION_MESSAGE, action: 'note', nodeId: visitId, text, sessionId: 'edit' });
+  return (text: string) => service.handle({ type: CORRECTION_MESSAGE, action: 'my-notes', expeditionId: 'exp', text,
+    edit: { sessionId: 'edit', visitId } });
 }
 
 test.each([
@@ -96,7 +101,7 @@ test.each([
   const visit = recorder.getCurrentVisit(TAB)!;
   const { canonicalUrl } = visit;
   await db.pages.put({ ...newPage(canonicalUrl, 'Captured text', 'hash'), sourceVisitId: visit.id, sourceUrl: url });
-  const save = pageNoteEditor(visit.id);
+  const save = await myNotesEditor(visit.id);
 
   expect(await save('   ')).toBe(true);
   expect((await byUrl(url))?.engagement).toBe('bounced');
@@ -104,10 +109,10 @@ test.each([
   expect(await save('Something worth remembering')).toBe(true);
   expect(recorder.getCurrentVisit(TAB)?.engagement).toBe('read');
   expect((await byUrl(url))?.engagement).toBe('read');
-  expect(await db.jobs.toArray()).toMatchObject([{ kind: 'page_enrichment', priority: JOB_PRIORITY.readPage }]);
+  expect((await db.jobs.toArray()).filter(({ kind }) => kind === 'page_enrichment')).toMatchObject([{ priority: JOB_PRIORITY.readPage }]);
 
   expect(await save('')).toBe(true);
-  expect(await db.notes.count()).toBe(0);
+  expect((await db.expeditions.get('exp'))?.myNotes).toBeUndefined();
   clock.advance(1_000);
   await browser.tick();
   expect((await byUrl(url))?.engagement).toBe('read');
@@ -119,7 +124,7 @@ test('an AI Mode reply does not overwrite read engagement earned by saving My no
   await browser.reportPageContent(TAB, url, { kind: 'ai-submit', turnId: 'one', question: 'What is a tombstone?' });
   const visit = recorder.getCurrentVisit(TAB)!;
   expect(visit.engagement).toBe('skimmed');
-  expect(await pageNoteEditor(visit.id)('A question to come back to.')).toBe(true);
+  expect(await (await myNotesEditor(visit.id))('A question to come back to.')).toBe(true);
   await browser.reportPageContent(TAB, url, { kind: 'ai-result', turnId: 'one', result: { answer: 'A deletion marker.', citations: [] } });
   expect(await db.visits.get(visit.id)).toMatchObject({ engagement: 'read' });
   expect((await db.pages.get(visit.canonicalUrl))?.aiTurns).toMatchObject([{ answer: 'A deletion marker.' }]);

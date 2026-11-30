@@ -4,7 +4,6 @@ import type { TrailmapDb } from '../db/db';
 import { digestForgetRule } from '../digest/forget';
 import { jobForgetRule } from '../jobs/forget';
 import { modelAuditForgetRule } from '../llm/forget';
-import { nodeNoteForgetRule, notesEnrichmentForgetRule } from '../notes/forget';
 import { reviewForgetRule } from '../review/forget';
 import { expeditionForgetRule } from '../segmentation/forget';
 import { threadForgetRule } from '../threads/forget';
@@ -21,10 +20,8 @@ const FORGET_RULES = [
   jobForgetRule,
   conceptForgetRule,
   reviewForgetRule,
-  nodeNoteForgetRule,
   edgeForgetRule,
-  expeditionForgetRule, // Repair membership and clear derived notes before re-queuing notes or refreshing Threads.
-  notesEnrichmentForgetRule,
+  expeditionForgetRule, // Repair membership and clear generated notes before refreshing Threads.
   threadForgetRule, // Clear signatures before refreshing Threads and re-queuing matches.
   modelAuditForgetRule,
   correctionLogForgetRule, // Needs the final counts, including replaced jobs.

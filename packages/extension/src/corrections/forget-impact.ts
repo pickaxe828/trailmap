@@ -15,8 +15,7 @@ export async function readForgetImpact(db: TrailmapDb, intent: Exclude<ForgetInt
   const concepts = await readForgottenConcepts(db, capture, explicit);
   const jobs = await readForgottenJobs(db, capture, expeditions);
   const threads = await readForgottenThreads(db, expeditions, concepts.changedIds);
-  // Notes and Edges follow the original source nodes. Implicitly empty Expeditions lose their Notes
-  // during repair, and their ids also go into the correction log and suggestion cleanup scope.
+  // Trail and concept edges follow their original source nodes. Removed Expeditions also enter the log and suggestion cleanup scope.
   const sourceNodeIds = new Set([...capture.visitIds, ...capture.queryIds, ...explicit, ...capture.removedUrls, ...concepts.removedIds]);
   const removedNodeIds = new Set([...sourceNodeIds, ...expeditions.removedIds]);
   return { capture, expeditions, concepts, jobs, threads, sourceNodeIds, removedNodeIds };

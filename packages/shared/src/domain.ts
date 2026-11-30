@@ -182,7 +182,7 @@ export const FieldNotesDraft = z.object({
 });
 export type FieldNotesDraft = z.infer<typeof FieldNotesDraft>;
 
-/** PLAN §4.5a. Concepts the user wrote about. Each cites the note it came from (n0 = My notes, n1… = stop notes). */
+/** PLAN §4.5a. Concepts the user wrote about. Each cites the note it came from (always n0, the Expedition's My notes). */
 export const NotesEnrichment = z.object({
   concepts: z.array(z.object({ name: z.string(), kind: ConceptKind, gloss: z.string(), note: z.string() })),
   relations: z.array(RelationMention),
@@ -258,11 +258,3 @@ export const Highlight = z.object({
 });
 export type Highlight = z.infer<typeof Highlight>;
 
-/** A manual note the user attached to any node (Visit, Query, Expedition, Concept...). */
-export const Note = z.object({
-  id: z.string(),
-  nodeId: z.string(),
-  text: z.string(),
-  at: z.number(),
-});
-export type Note = z.infer<typeof Note>;

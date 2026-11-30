@@ -13,7 +13,6 @@ const quote = (titles: string[]) => {
 };
 
 function describe(kind: string, data: Logged): string {
-  if (kind === 'note') return 'Edited My notes';
   const titles = (data.selected ?? []).flatMap((id) => data.snapshot?.expeditions?.find((item) => item.id === id)?.title ?? []);
   const names = titles.length ? quote(titles) : 'expeditions';
   switch (data.action ?? kind.replace('expeditions-', '')) {
@@ -30,7 +29,7 @@ function describe(kind: string, data: Logged): string {
 /** The latest reversible edits and organise actions, read from the durable corrections log. */
 export async function readRecentChanges(db: TrailmapDb): Promise<RecentChange[]> {
   const rows = await db.corrections.orderBy('at').reverse()
-    .filter(({ kind, before }) => (kind === 'note' || (kind.startsWith('expeditions-') && kind !== 'expeditions-undo')) &&
+    .filter(({ kind, before }) => kind.startsWith('expeditions-') && kind !== 'expeditions-undo' &&
       !!before && typeof before === 'object')
     .limit(RECENT_CHANGES_LIMIT).toArray();
   return rows.map(({ id, at, kind, before }) => ({ id, at, label: describe(kind, before as Logged) }));

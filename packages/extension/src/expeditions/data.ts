@@ -8,20 +8,13 @@ export function readExpeditions(db: TrailmapDb) {
   return db.expeditions.orderBy('startedAt').reverse().toArray();
 }
 
-/** Expeditions the user has written about: My notes, or a note on one of their stops. Call inside a read transaction. */
-export async function readNotedExpeditions(db: TrailmapDb, expeditions: readonly Expedition[]): Promise<Set<string>> {
-  const noted = new Set(expeditions.filter(({ myNotes }) => !!myNotes?.trim()).map(({ id }) => id));
-  const nodeIds = (await db.notes.toArray()).flatMap(({ nodeId, text }) => text.trim() ? [nodeId] : []);
-  const ids = new Set(expeditions.map(({ id }) => id));
-  for (const id of nodeIds) if (ids.has(id)) noted.add(id);
-  for (const node of [...await db.visits.bulkGet(nodeIds), ...await db.queries.bulkGet(nodeIds)]) {
-    if (node?.expeditionId && ids.has(node.expeditionId)) noted.add(node.expeditionId);
-  }
-  return noted;
+/** Expeditions the user has written about (they have My notes). */
+export function readNotedExpeditions(expeditions: readonly Expedition[]): Set<string> {
+  return new Set(expeditions.filter(({ myNotes }) => !!myNotes?.trim()).map(({ id }) => id));
 }
 
 export function readExpedition(db: TrailmapDb, id: string) {
-  return db.transaction('r', db.expeditions, db.visits, db.queries, db.pages, db.notes, async () => {
+  return db.transaction('r', db.expeditions, db.visits, db.queries, db.pages, async () => {
     const expedition = await db.expeditions.get(id);
     if (!expedition) return null;
     const [visits, queries, expeditions] = await Promise.all([
@@ -35,12 +28,7 @@ export function readExpedition(db: TrailmapDb, id: string) {
     }] as const] : []));
     const summaries = new Map([...pageSummaries].map(([url, { summary }]) => [url, summary]));
     const alternatives = expeditions.filter((other) => other.id !== id).map(({ id, title }) => ({ id, title }));
-    // The user's note on a stop, by its Trail node id (a search is its Visit, or `query:<id>` when it has none).
-    const nodeOf = new Map([...visits.map(({ id }) => [id, id] as const),
-      ...queries.map((query) => [query.id, query.visitId ?? `query:${query.id}`] as const)]);
-    const stopNotes = new Map((await db.notes.where('nodeId').anyOf([...nodeOf.keys()]).toArray())
-      .flatMap(({ nodeId, text }) => text.trim() ? [[nodeOf.get(nodeId)!, text.trim()] as const] : []));
-    return { expedition, visits, graph: buildExpeditionTrail(visits, queries), pageSummaries, summaries, alternatives, stopNotes };
+    return { expedition, visits, graph: buildExpeditionTrail(visits, queries), pageSummaries, summaries, alternatives };
   });
 }
 

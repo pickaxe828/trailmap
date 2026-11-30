@@ -13,7 +13,7 @@ type ExpeditionsCard = ThreadCard | ExpeditionCard;
 export const expeditionsCardTime = (item: ExpeditionsCard) => item.kind === 'thread' ? item.thread.lastActiveAt : sessionEnd(item.expedition);
 
 export function readExpeditionsResearch(db: TrailmapDb, at = Date.now()) {
-  return db.transaction('r', [db.threads, db.expeditions, db.notes, db.visits, db.queries], async () => {
+  return db.transaction('r', [db.threads, db.expeditions, db.visits, db.queries], async () => {
     const [threads, expeditions] = await Promise.all([db.threads.toArray(), db.expeditions.orderBy('startedAt').reverse().toArray()]);
     const members = new Map<string, Expedition[]>();
     for (const session of expeditions) {
@@ -45,7 +45,7 @@ export function readExpeditionsResearch(db: TrailmapDb, at = Date.now()) {
       }),
     ];
     const nonLearning = expeditions.filter(({ kind }) => kind === 'non_learning').sort((a, b) => sessionEnd(b) - sessionEnd(a));
-    return { items: items.sort((a, b) => expeditionsCardTime(b) - expeditionsCardTime(a)), noted: await readNotedExpeditions(db, expeditions),
+    return { items: items.sort((a, b) => expeditionsCardTime(b) - expeditionsCardTime(a)), noted: readNotedExpeditions(expeditions),
       targets: visible, merges: mergeSuggestionsByExpedition(expeditions), nonLearning };
   });
 }
@@ -53,7 +53,7 @@ export function readExpeditionsResearch(db: TrailmapDb, at = Date.now()) {
 export type Recurrence = { from: string; to: string; pages: string[]; concepts: string[] };
 
 export function readThread(db: TrailmapDb, id: string, at = Date.now()) {
-  return db.transaction('r', [db.threads, db.expeditions, db.visits, db.queries, db.conceptEvidence, db.concepts, db.notes], async () => {
+  return db.transaction('r', [db.threads, db.expeditions, db.visits, db.queries, db.conceptEvidence, db.concepts], async () => {
     const thread = await db.threads.get(id);
     if (!thread) return null;
     const members = await readThreadMembers(db, id);
@@ -90,7 +90,7 @@ export function readThread(db: TrailmapDb, id: string, at = Date.now()) {
       }
       sessions.push({ expedition, graph: buildExpeditionTrail(visits, queries) });
     }
-    const noted = await readNotedExpeditions(db, members);
+    const noted = await readNotedExpeditions(members);
     return { thread: { ...thread, status: threadStatus(thread, at) }, sessions, noted, recurrences: [...links.values()], otherThreads };
   });
 }

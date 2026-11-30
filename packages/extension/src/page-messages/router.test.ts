@@ -37,7 +37,7 @@ const cases: RouteCase[] = [
   { route: 'search', input: message('trailmap.search', { query: 'term', hybrid: true }), id: 'own', frame: 'top', oldPages: [expeditions], url: 'suffix' },
   { route: 'jobs', input: message('trailmap.retryModelJobs', { kind: 'weekly_digest' }), id: 'own', frame: 'unchecked', oldPages: [settings], url: 'suffix' },
   ...[
-    correction('current-visit', { tabId: 1 }), correction('star', { visitId: 'v', starred: true }), correction('note', { nodeId: 'v', text: '' }),
+    correction('current-visit', { tabId: 1 }), correction('star', { visitId: 'v', starred: true }),
     correction('split', { visitId: 'v' }), correction('ignore-site', { visitId: 'v' }), correction('forget-page', { canonicalUrl: 'https://example.org/' }),
     correction('forget-expedition', { expeditionId: 'e' }), correction('forget-site', { host: 'example.org' }),
   ].map((input): RouteCase => ({ route: 'corrections', input, id: 'unchecked', frame: 'unchecked', oldPages: [panel], url: 'exact' })),
@@ -120,8 +120,7 @@ test('legacy payload bounds and action fields reject malformed requests from all
     ['review', review, message('trailmap.review.questions', { conceptIds: [1] })],
     ['jobs', settings, message('trailmap.retryModelJobs', { kind: 'concept_resolution' })],
     ['corrections', panel, correction('current-visit', { tabId: 1.5 })],
-    ['corrections', panel, correction('note', { nodeId: 'v', text: 'x'.repeat(20_001) })],
-    ['corrections', panel, correction('note', { nodeId: 'v', text: '', sessionId: 'x'.repeat(65) })],
+    ['corrections', panel, correction('my-notes', { expeditionId: 'e', text: '', edit: { sessionId: 'x'.repeat(65), visitId: 'v' } })],
     ['corrections', panel, correction('my-notes', { expeditionId: 'e', text: '', edit: { visitId: 'v' } })],
     ['expeditions', expeditions, organise('classify', { expeditionIds: [], kind: 'learning' })],
     ['privacy', settings, recording('set-expedition-threshold', { threshold: 'topicSwitchMinutes', minutes: 1441 })],

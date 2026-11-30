@@ -4,7 +4,7 @@ import type { TrailmapDb } from '../db/db';
 import { cap } from '../enrichment/input';
 import { conceptSourceTables, readConceptSources } from '../privacy/concept-source';
 import { fieldNotesSourceTables, readFieldNotes } from '../privacy/field-notes-source';
-import { myNotesSourceTables, readMyNotes, readStopNote } from '../privacy/my-notes-source';
+import { myNotesSourceTables, readMyNotes } from '../privacy/my-notes-source';
 import { pageSourceTables, readPageSource } from '../privacy/page-source';
 import type { RecordingSettings } from '../privacy/policy';
 import type { SourceProvenance } from '../privacy/sources';
@@ -12,7 +12,7 @@ import { webUrl } from '../ui/web-url';
 import type { AskCitation } from './messages';
 
 export const MAX_PASSAGES = 6;
-const SENDABLE_PREFIXES = new Set(['page', 'field-notes', 'my-notes', 'manual-note', 'concept']);
+const SENDABLE_PREFIXES = new Set(['page', 'field-notes', 'my-notes', 'concept']);
 const PASSAGE_BYTES = 3_000;
 const CHUNK_CHARS = 600;
 const STOPWORDS = new Set(('the and for are but not you all any can had her was one our out has have this that with from they been what when where which who whom whose why how ' +
@@ -100,16 +100,6 @@ async function readPassage(db: TrailmapDb, id: string, settings: RecordingSettin
     if (!mentions(terms, expedition.title, text)) return;
     return { kind: prefix === 'field-notes' ? 'field notes' : 'my notes', title: expedition.title, text,
       citation: expeditionCitation(expedition), ...provenance };
-  }
-  if (prefix === 'manual-note') {
-    const found = await readStopNote(db, key, settings);
-    if (!found) return;
-    const { visit, expedition, provenance } = found;
-    const title = expedition?.title ?? visit.title;
-    const text = excerpt(found.text, terms);
-    if (!mentions(terms, title, text)) return;
-    return { kind: 'my notes', title, text, ...provenance,
-      citation: expedition ? expeditionCitation(expedition) : { kind: 'page', id: visit.canonicalUrl, title, href: webUrl(visit.canonicalUrl)?.href } };
   }
   if (prefix === 'concept') {
     const concept = (await readConceptMap(db)).concepts.find(({ id }) => id === key);

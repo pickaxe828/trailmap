@@ -5,7 +5,6 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { Text } from '@astryxdesign/core/Text';
-import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
 import { TreeList, type TreeListItemData } from '@astryxdesign/core/TreeList';
@@ -28,7 +27,6 @@ type Trail = NonNullable<ReturnType<typeof useLiveTrail>>;
 type Open = Trail['open'][number];
 
 type Dialogue =
-  | { kind: 'note'; visit: Visit }
   | { kind: 'rename'; expedition: Expedition }
   | { kind: 'forget-page'; visit: Visit }
   | { kind: 'forget-site'; host: string }
@@ -81,7 +79,6 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
     const here = visit.id === currentVisitId;
     const others = trail.open.filter(({ expedition }) => expedition.id !== group?.expedition.id);
     const host = hostOf(visit.url);
-    const note = trail.notes[visit.id];
     const prior = priorReads?.get(visit.id);
     const followUps = trail.aiFollowUps[visit.id];
     return {
@@ -98,8 +95,7 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
           {prior?.summary && <Text type="supporting">{prior.summary}</Text>}
         </VStack>
       ),
-      description: [`${host} · ${visit.transition} · ${formatActiveTime(visit.activeMs)}`, note && `Note: ${note}`]
-        .filter(Boolean).join(' · '),
+      description: `${host} · ${visit.transition} · ${formatActiveTime(visit.activeMs)}`,
       children: children.length > 0 ? children.map((child) => toItem(child, group)) : undefined,
       isExpanded: true,
       endContent: (
@@ -112,7 +108,6 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
             ...(visit.aiConversation && visit.expeditionId ? [{ label: 'View AI conversation',
               onClick: () => { void chrome.tabs.create({ url: expeditionHref(visit.expeditionId!, visit.id) }); },
             }] : []),
-            { label: note ? 'Edit note' : 'Add note', onClick: () => setDialogue({ kind: 'note', visit }) },
             ...(group && group.expedition.rootVisitId !== visit.id ? [{
               label: 'Split expedition here', onClick: () => void run(correct('split', { visitId: visit.id })),
             }] : []),
@@ -176,11 +171,6 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
           items={buildTrail(heldIds ? today : trail.today).map((node) => toItem(node))} />
       )}
 
-      {dialogue?.kind === 'note' && (
-        <TextDialog key={dialogue.visit.id} title="Note" label="Note" multiline initial={trail.notes[dialogue.visit.id] ?? ''}
-          saveLabel="Save note" onClose={() => setDialogue(undefined)}
-          onSave={(text) => run(correct('note', { nodeId: dialogue.visit.id, text }))} />
-      )}
       {dialogue?.kind === 'rename' && (
         <TextDialog key={dialogue.expedition.id} title="Rename expedition" label="Expedition name" initial={dialogue.expedition.title}
           saveLabel="Rename" onClose={() => setDialogue(undefined)}
@@ -188,8 +178,8 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
       )}
       {dialogue?.kind === 'forget-page' && (
         <AlertDialog isOpen onOpenChange={() => setDialogue(undefined)} title={dialogue.visit.aiConversation ? 'Forget this AI conversation?' : 'Forget this page?'}
-          description={dialogue.visit.aiConversation ? 'This permanently deletes the conversation, its cited links, and everything derived from its content.'
-            : 'This permanently deletes every visit to this page and everything derived from it: its text, highlights, notes, queries and the Page summary.'}
+          description={dialogue.visit.aiConversation ? 'This permanently deletes the conversation, its cited links, and everything derived from its content. Your My notes for this Expedition are kept.'
+            : 'This permanently deletes every visit to this page and everything derived from it: its text, highlights, queries and the Page summary. Your My notes for this Expedition are kept.'}
           actionLabel={dialogue.visit.aiConversation ? 'Forget AI conversation' : 'Forget page'}
           onAction={() => run(correct('forget-page', { canonicalUrl: dialogue.visit.canonicalUrl }))} />
       )}
@@ -208,8 +198,8 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
   );
 }
 
-function TextDialog({ title, label, initial, saveLabel, multiline, onSave, onClose }: {
-  title: string; label: string; initial: string; saveLabel: string; multiline?: boolean;
+function TextDialog({ title, label, initial, saveLabel, onSave, onClose }: {
+  title: string; label: string; initial: string; saveLabel: string;
   onSave: (text: string) => void | Promise<void>; onClose: () => void;
 }) {
   const [text, setText] = useState(initial);
@@ -217,9 +207,7 @@ function TextDialog({ title, label, initial, saveLabel, multiline, onSave, onClo
     <Dialog isOpen onOpenChange={onClose} purpose="form">
       <DialogHeader title={title} onOpenChange={onClose} />
       <VStack gap={2} padding={4}>
-        {multiline
-          ? <TextArea label={label} value={text} onChange={setText} hasAutoFocus />
-          : <TextInput label={label} value={text} onChange={setText} onEnter={() => void onSave(text)} hasAutoFocus />}
+        <TextInput label={label} value={text} onChange={setText} onEnter={() => void onSave(text)} hasAutoFocus />
         <HStack gap={2} justify="end">
           <Button label="Cancel" onClick={onClose} />
           <Button variant="primary" label={saveLabel} clickAction={() => onSave(text)} />

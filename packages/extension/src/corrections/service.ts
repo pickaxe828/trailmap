@@ -13,7 +13,7 @@ type Deps = {
     getCurrentVisit(tabId: number): { id: string } | undefined;
     isWaitingForAiModeQuestion(tabId: number): boolean;
     forgetVisits(remove: () => Promise<readonly string[]>): Promise<readonly string[]>;
-    savePageNote(visitId: string, save: () => Promise<boolean>): Promise<boolean>;
+    saveMyNotes(visitId: string, save: () => Promise<boolean>): Promise<boolean>;
   };
   privacy: {
     getSettings(): RecordingSettings;
@@ -42,12 +42,13 @@ export function createCorrectionService({ db, corrections, isIncognitoTab, recor
         return recorder.isWaitingForAiModeQuestion(request.tabId) ? AI_MODE_WAITING : null;
       }
       case 'star': await corrections.star(request.visitId, request.starred); return true;
-      case 'note': return recorder.savePageNote(request.nodeId, () => corrections.note(request.nodeId, request.text,
-        request.sessionId ? { sessionId: request.sessionId, allowVisit } : undefined));
       case 'split': return (await corrections.split(request.visitId)) !== null;
       case 'rename': return corrections.rename(request.expeditionId, request.title);
-      case 'my-notes': return corrections.editMyNotes(request.expeditionId, request.text,
-        request.edit && { ...request.edit, allowVisit });
+      case 'my-notes': {
+        const edit = request.edit;
+        return edit ? recorder.saveMyNotes(edit.visitId, () => corrections.editMyNotes(request.expeditionId, request.text, { ...edit, allowVisit }))
+          : corrections.editMyNotes(request.expeditionId, request.text);
+      }
       case 'merge': return corrections.merge(request.intoId, request.fromId);
       case 'move': return corrections.move(request.visitId, request.toExpeditionId);
       case 'ignore-site': {

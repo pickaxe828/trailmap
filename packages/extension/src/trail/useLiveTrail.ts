@@ -10,8 +10,6 @@ type LiveTrail = {
   today: Visit[];
   /** Wrapped-up Expeditions, newest first. */
   finished: Expedition[];
-  /** The user's own Note text, by Visit or Expedition id. */
-  notes: Record<string, string>;
   aiFollowUps: Record<string, { count: number; latest: string }>;
 };
 
@@ -23,7 +21,7 @@ export function useLiveTrail(): LiveTrail | undefined {
   useEffect(() => {
     const database = db ??= openTrailmapDb();
     const subscription = liveQuery(() =>
-      database.transaction('r', database.expeditions, database.visits, database.notes, database.pages, async () => {
+      database.transaction('r', database.expeditions, database.visits, database.pages, async () => {
         const expeditions = await database.expeditions.orderBy('startedAt').reverse()
           .filter(({ endedAt }) => endedAt === null).toArray();
         const openIds = new Set(expeditions.map(({ id }) => id));
@@ -36,9 +34,6 @@ export function useLiveTrail(): LiveTrail | undefined {
         const finished = await database.expeditions.orderBy('endedAt').reverse()
           .filter((expedition) => expedition.endedAt !== null && expedition.wrappedUpAt !== undefined).limit(10).toArray();
         const visits = [...open.flatMap((group) => group.visits), ...today];
-        const nodeIds = [...openIds, ...visits.map(({ id }) => id)];
-        const notes = Object.fromEntries((await database.notes.where('nodeId').anyOf(nodeIds).toArray())
-          .map(({ nodeId, text }) => [nodeId, text]));
         const conversations = visits.filter(({ aiConversation, url }) => aiConversation && googleSearchSurface(url) === 'ai-mode');
         const pages = await database.pages.bulkGet(conversations.map(({ canonicalUrl }) => canonicalUrl));
         const aiFollowUps: LiveTrail['aiFollowUps'] = {};
@@ -48,7 +43,7 @@ export function useLiveTrail(): LiveTrail | undefined {
             aiFollowUps[conversations[index]!.id] = { count: turns.length, latest: turns.at(-1)!.question };
           }
         }
-        return { open, today, notes, finished, aiFollowUps };
+        return { open, today, finished, aiFollowUps };
       }),
     ).subscribe({ next: setTrail });
     return () => subscription.unsubscribe();

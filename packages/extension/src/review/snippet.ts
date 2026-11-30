@@ -3,11 +3,11 @@ import { conceptNameKey, type ConceptEvidence } from '../concepts/evidence';
 import type { TrailmapDb } from '../db/db';
 
 export const SNIPPET_CHARS = 240;
-export const evidenceSnippetTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.expeditions, db.notes, db.visits, db.pages, db.highlights];
+export const evidenceSnippetTables = (db: TrailmapDb) => [db.concepts, db.conceptEvidence, db.expeditions, db.visits, db.pages, db.highlights];
 
 /** Where a snippet came from, for the line under it. */
 export type SnippetSource = {
-  kind: 'my-notes' | 'note' | 'highlight' | 'page';
+  kind: 'my-notes' | 'highlight' | 'page';
   title: string;
   /** A web address for a page; an Expedition for notes. */
   url?: string;
@@ -65,10 +65,8 @@ export async function readEvidenceSnippet(db: TrailmapDb, conceptId: string): Pr
 async function fromNotes(db: TrailmapDb, row: ConceptEvidence, names: string[]): Promise<Snippet | undefined> {
   const expedition = row.expeditionId ? await db.expeditions.get(row.expeditionId) : undefined;
   if (!expedition || expedition.kind === 'non_learning') return;
-  const mine = row.visitId === row.expeditionId;
-  const text = mine ? expedition.myNotes : (await db.notes.where('nodeId').equals(row.visitId).toArray()).map(({ text }) => text).join('\n');
-  const snippet = text && extractSnippet(text, names);
-  return snippet ? { text: snippet, source: { kind: mine ? 'my-notes' : 'note', title: expedition.title, expeditionId: expedition.id } } : undefined;
+  const snippet = expedition.myNotes && extractSnippet(expedition.myNotes, names);
+  return snippet ? { text: snippet, source: { kind: 'my-notes', title: expedition.title, expeditionId: expedition.id } } : undefined;
 }
 
 async function fromPage(db: TrailmapDb, row: ConceptEvidence, names: string[]): Promise<Snippet | undefined> {

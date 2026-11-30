@@ -6,7 +6,6 @@ import type {
   Highlight,
   LlmOutput,
   ModelDispatch,
-  Note,
   Page,
   Query,
   Thread,
@@ -24,6 +23,8 @@ import type { RequestErrorCode } from '../companion/client';
 import { conceptResolutionJob } from '../concepts/enqueue';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import type { Job, JobSpec, ModelHealth, QueueHold } from '../jobs/types';
+import { DB_NAME } from './name';
+import { unifyMyNotes } from './unify-my-notes';
 
 /**
  * The Trailmap IndexedDB database. One table per entity in docs/PLAN.md §3.
@@ -43,7 +44,6 @@ export type TrailmapDb = Dexie & {
   dismissedConcepts: EntityTable<ConceptDismissal, 'conceptId'>;
   edges: EntityTable<Edge, 'id'>;
   highlights: EntityTable<Highlight, 'id'>;
-  notes: EntityTable<Note, 'id'>;
   jobs: EntityTable<Job, 'id'>;
   queueHolds: EntityTable<QueueHold, 'id'>;
   modelHealth: EntityTable<ModelHealth, 'id'>;
@@ -76,7 +76,7 @@ export type SentToModel = ModelDispatch & {
   output?: LlmOutput;
 };
 
-export const DB_NAME = 'trailmap';
+export { DB_NAME };
 
 export function openTrailmapDb(name: string = DB_NAME): TrailmapDb {
   const db = new Dexie(name) as TrailmapDb;
@@ -285,6 +285,7 @@ export function openTrailmapDb(name: string = DB_NAME): TrailmapDb {
       if (changed) entry.after = JSON.stringify(structure);
     });
   });
+  db.version(17).stores({ notes: null }).upgrade((tx) => unifyMyNotes(db, tx, Date.now()));
   // History replay and any other Visit writer use the same persistence boundary.
   db.visits.hook('creating', (_id, visit) => { visit.url = canonicalizeUrl(visit.url); });
   db.visits.hook('updating', (changes) => {

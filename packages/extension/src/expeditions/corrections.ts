@@ -1,4 +1,4 @@
-import type { Expedition, Note, Query, Thread, Visit } from '@trailmap/shared';
+import type { Expedition, Query, Thread, Visit } from '@trailmap/shared';
 import { createCorrections, type CorrectionsOptions } from '../corrections/corrections';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import { enqueueThreadMatch } from '../threads/match';
@@ -24,7 +24,6 @@ type Snapshot = {
   threads: Thread[];
   visits: Pick<Visit, 'id' | 'expeditionId' | 'segmentationPending'>[];
   queries: Pick<Query, 'id' | 'expeditionId'>[];
-  notes: Pick<Note, 'id' | 'nodeId'>[];
 };
 type Undo = {
   snapshot: Snapshot;
@@ -41,7 +40,7 @@ type Undo = {
 export function createExpeditionsCorrections(options: CorrectionsOptions) {
   const { db, now, newId } = options;
   const corrections = createCorrections(options);
-  const tables = [...new Set([db.expeditions, db.threads, db.jobs, db.visits, db.queries, db.notes, db.corrections, ...notesProvenanceTables(db)])];
+  const tables = [...new Set([db.expeditions, db.threads, db.jobs, db.visits, db.queries, db.corrections, ...notesProvenanceTables(db)])];
 
   async function snapshot(scope: string[], threadIds: string[], merge: boolean): Promise<Snapshot> {
     return {
@@ -51,8 +50,6 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
         .map((row) => snapshotFields(row, ['id', 'expeditionId', 'segmentationPending'])) : [],
       queries: merge ? (await db.queries.where('expeditionId').anyOf(scope).toArray())
         .map((row) => snapshotFields(row, ['id', 'expeditionId'])) : [],
-      notes: merge ? (await db.notes.where('nodeId').anyOf(scope).toArray())
-        .map((row) => snapshotFields(row, ['id', 'nodeId'])) : [],
     };
   }
 
@@ -64,7 +61,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     return JSON.stringify([
       state.expeditions.map(({ id, threadId, kind, kindOverride, rootVisitId, startedAt, endedAt }) =>
         [id, autoMatchable.includes(id) ? null : threadId, kind, kindOverride, rootVisitId, startedAt, endedAt]),
-      state.threads.map(({ id }) => id), members, state.visits, state.queries, state.notes,
+      state.threads.map(({ id }) => id), members, state.visits, state.queries,
     ]);
   }
 
@@ -84,7 +81,6 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
 
   async function undo(id: string, at: number) {
     const entry = await db.corrections.get(id);
-    if (entry?.kind === 'note') return corrections.undoNote(entry, at);
     if (!entry?.kind.startsWith('expeditions-') || entry.kind === 'expeditions-undo' || !entry.before) return null;
     const data = entry.before as Undo;
     const { snapshot: before, selected, threadIds, action } = data;
@@ -95,7 +91,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
       .flatMap(({ threadId }) => threadId ? [threadId] : [])).filter((id) => !threadIds.includes(id));
     const dependencies = new Set([...entry.targetIds, ...matched]);
     if (await db.corrections.where('at').aboveOrEqual(entry.at).and((other) => other.id !== id &&
-      other.kind !== 'expeditions-undo' && other.before !== null && other.targetIds.some((target) => dependencies.has(target))).first()) return null;
+      other.kind !== 'expeditions-undo' && other.kind !== 'note' && other.before !== null && other.targetIds.some((target) => dependencies.has(target))).first()) return null;
     if (action === 'classify' || action === 'merge') await clearSessionJobs(selected);
     for (const previous of before.expeditions) {
       if (!await db.expeditions.get(previous.id)) await db.expeditions.put(previous);
@@ -108,7 +104,6 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     }
     for (const { id, ...fields } of before.visits) await db.visits.update(id, fields);
     for (const { id, ...fields } of before.queries) await db.queries.update(id, fields);
-    for (const { id, ...fields } of before.notes) await db.notes.update(id, fields);
     for (const threadId of threadIds) {
       await clearThreadJobs(db, threadId);
       const previous = before.threads.find(({ id }) => id === threadId);

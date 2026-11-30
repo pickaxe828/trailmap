@@ -8,16 +8,14 @@ import { matchConcept } from './match';
 
 export type LearnedMention = {
   name: string; kind: ConceptEvidence['kind']; gloss: string;
-  /** The stop the note is attached to, or the Expedition's own id for My notes. */
-  anchorId: string;
   vector: Float32Array;
 };
 export type LearnedRelation = { from: string; to: string; type: import('@trailmap/shared').EdgeType };
 
 /** Call inside a write transaction over conceptEvidence, concepts and edges. */
-export async function removeLearnedEvidence(db: TrailmapDb, expeditionId: string, onlyAnchors?: ReadonlySet<string>) {
+export async function removeLearnedEvidence(db: TrailmapDb, expeditionId: string) {
   const old = await db.conceptEvidence.where('expeditionId').equals(expeditionId)
-    .filter((row) => row.role === 'learned' && (!onlyAnchors || onlyAnchors.has(row.visitId))).toArray();
+    .filter((row) => row.role === 'learned').toArray();
   if (!old.length) return 0;
   await db.conceptEvidence.bulkDelete(old.map(({ id }) => id));
   // Relations are written for the whole set of notes together, so they are rebuilt together.
@@ -28,8 +26,7 @@ export async function removeLearnedEvidence(db: TrailmapDb, expeditionId: string
 }
 
 /**
- * Replaces everything this Expedition's notes taught with a fresh set of Concepts. Evidence points at the stop a
- * note is attached to, or at the Expedition for My notes, so Forget and the provenance rules apply as usual.
+ * Replaces what My notes taught with one evidence row per Concept, anchored at the Expedition.
  */
 export async function replaceLearnedEvidence(db: TrailmapDb, expedition: Pick<Expedition, 'id' | 'startedAt'>,
   mentions: LearnedMention[], relations: LearnedRelation[] = []) {
@@ -45,11 +42,12 @@ export async function replaceLearnedEvidence(db: TrailmapDb, expedition: Pick<Ex
     byName.set(key, conceptId);
     onNotes.set(key, conceptId);
     const embedding = quantize(mention.vector);
+    if (touched.has(conceptId)) continue;
     if (!candidates.has(conceptId)) candidates.set(conceptId, embedding);
     touched.add(conceptId);
     await db.conceptEvidence.add({
       id: crypto.randomUUID(), conceptId, role: 'learned', salience: 'central', name: mention.name, kind: mention.kind, gloss: mention.gloss,
-      visitId: mention.anchorId, expeditionId: expedition.id, canonicalUrl: '', startedAt: expedition.startedAt, embedding,
+      visitId: expedition.id, expeditionId: expedition.id, canonicalUrl: '', startedAt: expedition.startedAt, embedding,
     });
   }
   for (const id of touched) await refreshConcept(db, id);

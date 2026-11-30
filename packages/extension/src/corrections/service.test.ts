@@ -23,7 +23,7 @@ const service = ({ paused = false, incognito = false } = {}) => {
       getCurrentVisit: (tabId) => (tabId === 7 ? { id: 'a' } : undefined),
       isWaitingForAiModeQuestion: () => false,
       forgetVisits: async (remove) => { forgetCalls++; return remove(); },
-      savePageNote: (_visitId, save) => save(),
+      saveMyNotes: (_visitId, save) => save(),
     },
     privacy: {
       getSettings: () => ({ paused, skippedHosts: [...skipped, 'already.example'] }),
@@ -81,15 +81,18 @@ test('the side panel cannot open a note editor for an incognito or blocked Visit
   }
 });
 
-test('a pending autosave cannot attach to a Visit after Forget or a change in privacy', async () => {
-  await db.visits.put(visit('a', 'blog.example'));
-  const request = req('note', { nodeId: 'a', sessionId: 'edit-1', text: 'Draft' });
+test('a pending autosave cannot save My notes through a Visit after Forget or a change in privacy', async () => {
+  await db.expeditions.put({ id: 'e', title: 'E', drivingQuestion: null, kind: 'learning', startedAt: 1, endedAt: null,
+    fieldNotes: null, userEdited: false, threadId: null });
+  await db.visits.put({ ...visit('a', 'blog.example'), expeditionId: 'e' });
+  const request = req('my-notes', { expeditionId: 'e', text: 'Draft', edit: { sessionId: 'edit-1', visitId: 'a' } });
   expect(await service({ paused: true }).handle(request)).toBe(false);
   const s = service();
   expect(await s.handle(request)).toBe(true);
   await s.handle(req('forget-site', { host: 'blog.example' }));
   expect(await s.handle(request)).toBe(false);
-  expect(await db.notes.toArray()).toEqual([]);
+  // Forgetting the Visit keeps the Expedition's My notes.
+  expect((await db.expeditions.get('e'))?.myNotes).toBe('Draft');
 });
 
 test('request validation rejects malformed messages', () => {
