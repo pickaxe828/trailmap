@@ -3,7 +3,7 @@ import type { TrailmapDb } from '../db/db';
 
 export const countUnseenNotes = (db: TrailmapDb) => db.expeditions.where('unseenNotes').equals(1).count();
 
-/** Viewing an Expedition's field notes (side panel now, the Expeditions later) clears its share of the badge. */
+/** Viewing an Expedition's field notes (in the side panel or on the Expedition page) clears its share of the badge. */
 export async function markNotesSeen(db: TrailmapDb, expeditionId: string) {
   await db.expeditions.update(expeditionId, { unseenNotes: undefined });
 }

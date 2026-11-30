@@ -14,7 +14,7 @@ test.beforeEach(async ({ context }) => {
   await context.clock.setFixedTime(start + 60_000);
 });
 
-test('the Expeditions groups Expeditions and Threads into newest-first date sections', async ({ openExtensionPage }, info) => {
+test('the Expeditions page groups Expeditions and Threads into newest-first date sections', async ({ openExtensionPage }, info) => {
   const setup = await openExtensionPage('sidepanel.html');
   const october = Date.UTC(2024, 9, 15, 12);
   await seedCapture(setup, {
@@ -27,7 +27,7 @@ test('the Expeditions groups Expeditions and Threads into newest-first date sect
       expedition('overnight', 'Distributed clocks', start - day, { endedAt: start }),
       expedition('today', 'Logical clocks', start + 1000),
       expedition('non_learning', 'Buy a desk lamp', start - day, { kind: 'non_learning' }),
-      expedition('old-errand', 'Order a charger', october, { kind: 'non_learning' }),
+      expedition('old-order', 'Order a charger', october, { kind: 'non_learning' }),
     ],
     threads: [{ id: 'clocks', title: 'Clocks and causality', question: null, lastActiveAt: start - 4 * day,
       status: 'active', livingNote: null, centroid: null, conceptIds: [] }],

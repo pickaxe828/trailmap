@@ -24,7 +24,7 @@ const expedition = (id: string, title: string, at: number): Expedition => ({
 const thread: Thread = { id: 'thread', title: 'Replication', question: null, status: 'dormant', lastActiveAt: start + day, livingNote: 'Replicas agree through tombstones.',
   notedExpeditionIds: ['deletes', 'gossip'], centroid: null, conceptIds: [] };
 
-test('the Expeditions writes a weekly digest from field notes only, lists it with links, and Forget removes it', async ({
+test('the Expeditions page shows a weekly digest from field notes only, with links, and Forget removes it', async ({
   context, openExtensionPage, readCapture, mockOrigin,
 }, info) => {
   await signInToMockChatGpt(context, await openExtensionPage('settings.html#model-providers'));

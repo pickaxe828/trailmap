@@ -217,7 +217,7 @@ try {
   await until('IPA title on the Expeditions page', () => execute<string>('return document.body.innerText'),
     (body) => body.includes('ˤ: the pharyngealization mark in IPA'));
   await screenshot('firefox-expeditions-ipa.png');
-  console.log('The Expeditions shows an IPA symbol title in Gecko.');
+  console.log('The Expeditions page shows an IPA symbol title in Gecko.');
 
   // A PDF in Gecko's own viewer: the text comes from the background page's re-fetch, parsed by the bundled pdf.js.
   const paper = `${fixtureOrigin}/pdf/paper.pdf`;

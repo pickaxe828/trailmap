@@ -48,7 +48,7 @@ test('a concept that is central on a page read properly is on the concept map, s
   expect(names(await readVisibleConcepts(db))).toEqual(['pharyngealization']);
 });
 
-test('a page note brings an existing central concept onto the concept map as studied', async () => {
+test('My notes on a Visit bring an existing central concept onto the concept map as studied', async () => {
   await seed([evidence('1', 'taa', 'a')], [visit('a', { engagement: 'skimmed', activeMs: 20_000 })]);
   expect((await readConceptMap(db)).seen).toMatchObject([{ id: 'taa', strength: 'seen' }]);
 

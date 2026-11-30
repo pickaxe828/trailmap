@@ -59,7 +59,7 @@ test('full-tab pages share the same navigation and computed background in both t
       const background = await main.evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(background, `${name} paints its page background in ${colorScheme}`).not.toBe('rgba(0, 0, 0, 0)');
       expectedBackground ??= background;
-      expect(background, `${name} matches the Expeditions in ${colorScheme}`).toBe(expectedBackground);
+      expect(background, `${name} matches the Expeditions page in ${colorScheme}`).toBe(expectedBackground);
       const nav = page.getByRole('navigation', { name: 'Trailmap navigation' });
       await expect(nav.getByRole('link', { name: 'Trailmap', exact: true })).toHaveAttribute('href', /\/expeditions\.html$/);
       await expect(nav.getByRole('link', { name: /^(Visits|Expeditions|Concepts)$/ })).toHaveText(['Visits', 'Expeditions', 'Concepts']);
@@ -103,7 +103,7 @@ test('full-tab pages share the same navigation and computed background in both t
   await info.attach('computed-page-backgrounds', { body: JSON.stringify({ light: backgrounds[0], dark: backgrounds[1] }), contentType: 'application/json' });
 });
 
-test('Search and Settings work in every top bar; the shortcuts focus Expeditions search without stealing typed slashes', async ({ openExtensionPage }) => {
+test('Search and Settings work in every top bar; the shortcuts focus search without stealing typed slashes', async ({ openExtensionPage }) => {
   for (const [, path] of surfaces) {
     const page = await openExtensionPage(path);
     const nav = page.getByRole('navigation', { name: 'Trailmap navigation' });
