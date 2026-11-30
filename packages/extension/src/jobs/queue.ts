@@ -13,8 +13,12 @@ const MAX_LIMIT_PROBE_MS = 6 * 60 * 60_000;
 const TRANSIENT_MAX_MS = 15 * 60_000;
 const ATTENTION_WINDOW_MS = 10 * 60_000;
 
-type JobDisposition = void | { retryAt: number } | 'discard';
-export type JobResult = JobDisposition | { commit: () => Promise<JobDisposition>; localOnly?: true };
+export type JobDisposition = void | { retryAt: number } | 'discard';
+export type JobResult = JobDisposition | { commit: () => Promise<JobDisposition>; tables?: readonly Table[]; localOnly?: true };
+
+export function ownsJobLease(current: Job | undefined, claimed: Pick<Job, 'lease'>, now: number): boolean {
+  return !!current?.lease && current.lease.token === claimed.lease?.token && current.lease.until > now;
+}
 export type JobHandlers = { [K in JobKind]: (job: Job<K>, route?: ModelRoute) => Promise<JobResult> };
 
 type JobChange = { job: Partial<Job>; hold?: QueueHold };
@@ -119,10 +123,12 @@ export class JobQueue {
   private async finish(job: Job, attempt: Attempt, route: ModelRoute | undefined) {
     const { jobs, queueHolds, modelHealth } = this.db;
     const usesChatGptPlan = route?.provider === 'chatgpt';
-    await this.db.transaction('rw', [jobs, queueHolds, modelHealth, ...this.resultTables], async () => {
+    const pending = 'result' in attempt ? attempt.result : undefined;
+    const commit = typeof pending === 'object' && 'commit' in pending ? pending : undefined;
+    await this.db.transaction('rw', [jobs, queueHolds, modelHealth, ...this.resultTables, ...(commit?.tables ?? [])], async () => {
       const current = await jobs.get(job.id);
       // A stale worker must not commit a result or overwrite the next worker's hold.
-      if (!current?.lease || current.lease.token !== job.lease?.token || current.lease.until <= this.now()) return;
+      if (!ownsJobLease(current, job, this.now())) return;
       const hold = await queueHolds.get('ai');
       if ('error' in attempt) {
         const at = this.now();
@@ -140,16 +146,14 @@ export class JobQueue {
         }
         return;
       }
-      const pending = attempt.result;
-      const commit = typeof pending === 'object' && 'commit' in pending;
-      const result = commit ? await pending.commit() : pending;
+      const result = commit ? await commit.commit() : pending;
       if (result === 'discard') { await jobs.delete(job.id); return; }
       if (result && 'retryAt' in result) {
         await jobs.update(job.id, { status: 'pending', availableAt: result.retryAt, lease: undefined });
         return;
       }
       await jobs.update(job.id, { status: 'done', lease: undefined });
-      if (route && !(commit && pending.localOnly)) {
+      if (route && !commit?.localOnly) {
         await modelHealth.delete('jobs');
         if (usesChatGptPlan && hold?.reason === 'usage_limit_exceeded') await queueHolds.delete('ai');
       }

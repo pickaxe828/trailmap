@@ -24,17 +24,24 @@ function finishAttempt(db: TrailmapDb, id: string, result: Completion, finishedA
   return db.sentToModel.where('id').equals(id).and((row) => row.outcome === 'pending').modify({ ...result, finishedAt });
 }
 
-/** Every Trailmap model call goes here. The companion waits for the durable log entry before sending text. */
-export async function requestModel(
-  db: TrailmapDb,
-  payload: Omit<LlmCompletion, 'auditId' | 'provider' | 'model'>,
-  guard: { canonicalUrl?: string; expeditionId?: string; expeditionIds?: string[]; canonicalUrls?: string[]; visitIds?: string[]; jobId?: string; tables: Table[]; allow: () => Promise<boolean> },
-  selectedRoute?: ModelRoute,
-) {
+export type ModelAuditSources = Pick<SentToModel, 'canonicalUrl' | 'expeditionId' | 'expeditionIds' | 'canonicalUrls' | 'visitIds'>;
+
+type ModelPayload = Omit<LlmCompletion, 'auditId' | 'provider' | 'model'>;
+type Guard = { sources: ModelAuditSources; jobId?: string; tables: readonly Table[]; allow: () => Promise<boolean> };
+type DispatchDeps = { getClient: typeof getCompanionClient; readRoutes: typeof readModelRoutes };
+
+export function modelDispatcher(deps: DispatchDeps) {
+  return (db: TrailmapDb, payload: ModelPayload, guard: Guard, route?: ModelRoute) => dispatch(db, payload, guard, deps, route);
+}
+
+/** The companion waits for the durable log entry before sending text. Call through guarded-model-call. */
+export const requestModel = modelDispatcher({ getClient: getCompanionClient, readRoutes: readModelRoutes });
+
+async function dispatch(db: TrailmapDb, payload: ModelPayload, guard: Guard, { getClient, readRoutes }: DispatchDeps, selectedRoute?: ModelRoute) {
   await recoverModelAttempts(db);
   const group = llmTaskGroup(payload.task);
-  const route = selectedRoute ?? (await readModelRoutes())[group];
-  const client = getCompanionClient();
+  const route = selectedRoute ?? (await readRoutes())[group];
+  const client = getClient();
   const auditId = crypto.randomUUID();
   let active = true;
   const writes = new Map<string, Promise<boolean>>();
@@ -49,14 +56,13 @@ export async function requestModel(
     if (event.name !== 'llm.dispatch' || event.auditId !== auditId) return;
     const { id: dispatchId, provider, model, instructions, input } = event;
     const write = (async () => {
-      const current = await readModelRoutes().then((routes) => routes[group]).catch(() => undefined);
+      const current = await readRoutes().then((routes) => routes[group]).catch(() => undefined);
       const matches = current?.provider === route.provider && current?.model === route.model &&
         provider === LLM_PROVIDER_NAMES[route.provider] && (!route.model || model === route.model);
       return matches && await db.transaction('rw', [db.sentToModel, ...guard.tables], async () => {
         if (!active || !await guard.allow() || !active) return false;
         await db.sentToModel.add({
-          id: dispatchId, at: Date.now(), task: payload.task, canonicalUrl: guard.canonicalUrl,
-          expeditionId: guard.expeditionId, expeditionIds: guard.expeditionIds, canonicalUrls: guard.canonicalUrls, visitIds: guard.visitIds,
+          id: dispatchId, at: Date.now(), task: payload.task, ...guard.sources,
           provider, model, instructions, input, jobId: guard.jobId, outcome: 'pending',
         });
         return true;

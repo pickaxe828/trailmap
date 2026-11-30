@@ -2,7 +2,7 @@ import type { Concept } from '@trailmap/shared';
 import { atlasTables, readAtlas } from '../atlas/data';
 import type { TrailmapDb } from '../db/db';
 import { DAY_MS, gradeCard, newReviewState, type ReviewRating, type ReviewState } from './scheduler';
-import { readEvidenceSnippet, type Snippet } from './snippet';
+import { evidenceSnippetTables, readEvidenceSnippet, type Snippet } from './snippet';
 import type { ConceptStar } from './types';
 
 /** New cards introduced in any 24 hours, so turning review on never dumps a whole Atlas into one sitting. */
@@ -34,12 +34,13 @@ export type ReviewQueue = {
   nextDue?: number;
 };
 
-export const reviewTables = (db: TrailmapDb) => [...atlasTables(db), db.reviewCards, db.reviewLogs, db.conceptStars, db.pages, db.notes];
+export const eligibleConceptTables = (db: TrailmapDb) => [...atlasTables(db), db.conceptStars];
+const reviewTables = (db: TrailmapDb) => [db.reviewCards, db.reviewLogs, ...eligibleConceptTables(db), ...evidenceSnippetTables(db)];
 
 /**
  * What can be reviewed: every Concept the user learned (PLAN §4.5) plus the ones they starred. `readAtlas` already leaves out
  * "I didn't learn this" Concepts and errand-only evidence, so a dismissed Concept never gets a card, starred or not.
- * Call inside a read transaction over {@link reviewTables}.
+ * Uses `eligibleConceptTables`.
  */
 export async function readEligibleConcepts(db: TrailmapDb): Promise<{ concept: Concept; starred: boolean }[]> {
   const [atlas, stars] = await Promise.all([readAtlas(db), db.conceptStars.toArray()]);

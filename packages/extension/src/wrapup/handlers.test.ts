@@ -7,7 +7,8 @@ import { enqueueJob, JobQueue, JOB_PRIORITY } from '../jobs/queue';
 import { countUnseenNotes, markNotesSeen } from './badge';
 import { NotesWrittenHooks } from './hooks';
 import { discardJobs } from '../jobs/testing';
-import { wrapUpHandlers, type ModelRequester } from './handlers';
+import type { ModelRequester } from '../llm/guarded-model-call';
+import { wrapUpHandlers } from './handlers';
 import { enqueueWrapUp } from './enqueue';
 
 let db: TrailmapDb;
@@ -162,7 +163,7 @@ test('a wrap-up audit includes the selected stop and all sources behind same-day
   await queueWith(async (_db, payload, guard) => {
     expect(await guard.allow()).toBe(true);
     expect(JSON.parse(payload.input).sameDay).toHaveLength(1);
-    expect(guard.visitIds?.slice().sort()).toEqual(['detail', 'other', 'v1']);
+    expect(guard.sources.visitIds?.slice().sort()).toEqual(['detail', 'other', 'v1']);
     return { output: wrapUp };
   }).runNext();
   expect(await db.expeditions.get('expedition:v1')).toMatchObject({ title: wrapUp.title });

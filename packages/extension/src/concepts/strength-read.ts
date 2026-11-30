@@ -2,7 +2,9 @@ import type { TrailmapDb } from '../db/db';
 import type { ConceptEvidence } from './evidence';
 import type { StrengthContext } from './strength';
 
-/** Call inside a read transaction over visits and highlights. Strength follows current engagement, not engagement at enrichment. */
+export const strengthTables = (db: TrailmapDb) => [db.visits, db.highlights];
+
+/** Strength follows current engagement, not engagement at enrichment. */
 export async function loadStrengthContext(db: TrailmapDb, rows: readonly Pick<ConceptEvidence, 'visitId' | 'role'>[]): Promise<StrengthContext> {
   const ids = [...new Set(rows.flatMap((row) => row.role === 'learned' ? [] : [row.visitId]))];
   const [visits, highlights] = await Promise.all([db.visits.bulkGet(ids), db.highlights.where('visitId').anyOf(ids).toArray()]);

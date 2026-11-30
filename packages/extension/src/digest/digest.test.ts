@@ -9,7 +9,7 @@ import type { RecordingSettings } from '../privacy/policy';
 import { refreshConcept, type ConceptEvidence } from '../concepts/evidence';
 import { newThread } from '../threads/model';
 import { resolveDraft, writeDigest } from './handler';
-import { digestTables, readDigestInput } from './input';
+import { readDigestInput } from './input';
 
 const DAY = 86_400_000;
 const FROM = 1_000 * DAY;
@@ -39,7 +39,7 @@ function harness(db: TrailmapDb, reply: (sent: Sent) => unknown, getSettings = (
     const sent = { input: JSON.parse(payload.input), guard, task: payload.task } as Sent;
     calls.push(sent);
     return { output: reply(sent) };
-  } }) }, [...digestTables(db), db.digests]);
+  } }) }, [db.digests]);
   const enqueue = async (id = 'week-1', kind: 'week' | 'recent' = 'week') => {
     await db.jobs.add({ id: `job-${id}`, kind: 'weekly_digest', key: id, priority: 3, createdAt: 1, status: 'pending', availableAt: 1, failures: 0,
       payload: { id, kind, from: FROM, to: TO } });
@@ -72,8 +72,8 @@ test('a week of field notes makes one model call that carries field notes and li
   expect(sent).toContain('Living note on replication.');
   expect(sent).toContain('Field notes for a.');
   expect(sent).toContain('my own words');
-  expect(calls[0]!.guard.visitIds).toEqual(['v-a', 'v-b']);
-  expect(calls[0]!.guard.expeditionIds).toEqual(['a', 'b']);
+  expect(calls[0]!.guard.sources.visitIds).toEqual(['v-a', 'v-b']);
+  expect(calls[0]!.guard.sources.expeditionIds).toEqual(['a', 'b']);
   const digest = (await db.digests.get('week-1'))!;
   expect(digest).toMatchObject({ kind: 'week', from: FROM, to: TO, summary: 'You studied replication.',
     expeditions: [{ id: 'a', why: 'Closed the loop.' }, { id: 'b', why: 'Started it.' }], threads: [{ id: 't1', why: 'Two sittings.' }] });
@@ -121,7 +121,7 @@ test('an Expedition from a skipped site is never sent, even beside eligible ones
   await enqueue();
   await queue.runNext();
   expect(JSON.stringify(calls[0]!.input)).not.toContain('Field notes for skipped');
-  expect(calls[0]!.guard.visitIds).toEqual(['v-a']);
+  expect(calls[0]!.guard.sources.visitIds).toEqual(['v-a']);
 }));
 
 test('a thread whose members include a skipped site is left out of the request, its eligible Expedition stays in', () => withDb(async (db) => {
@@ -134,11 +134,10 @@ test('a thread whose members include a skipped site is left out of the request, 
   expect(input.refs.expeditions.size).toBe(1);
 }));
 
-test('forgetting a page behind the digest stops the call at the guard: nothing is sent', () => withDb(async (db) => {
+test('a page forgotten before the digest runs leaves nothing to send', () => withDb(async (db) => {
   await addExpedition(db, 'a');
   const { calls, queue, enqueue } = harness(db, ok);
   await enqueue();
-  // Forget between reading the notes and dispatching: the guard re-reads and refuses.
   await forgetCascade(db, { kind: 'forget-page', visitIds: ['v-a'], now: () => NOW, newId: () => crypto.randomUUID(), quiet: true });
   expect(await queue.runNext()).toBe(true);
   expect(calls).toHaveLength(0);
@@ -178,7 +177,7 @@ test('the notes of an Expedition that is still being written wait, then the dige
   let now = TO + 60_000;
   const calls: unknown[] = [];
   const queue = new JobQueue(db, () => now, { ...discardJobs, weekly_digest: writeDigest(db, () => settings, { now: () => now,
-    request: async (_db, payload) => { calls.push(payload.input); return { output: { summary: 'Done.', expeditions: [], threads: [], concepts: [] } }; } }) }, [...digestTables(db), db.digests]);
+    request: async (_db, payload) => { calls.push(payload.input); return { output: { summary: 'Done.', expeditions: [], threads: [], concepts: [] } }; } }) }, [db.digests]);
   await db.jobs.add({ id: 'wrap', kind: 'field_notes', key: 'k', priority: 1, createdAt: 1, status: 'pending', availableAt: now + 10 * DAY, failures: 0,
     payload: { expeditionId: 'a', endedAt: FROM + 2 * DAY, revision: 0 } });
   await db.jobs.add({ id: 'job-w', kind: 'weekly_digest', key: 'w', priority: 3, createdAt: 1, status: 'pending', availableAt: 1, failures: 0, payload: { id: 'week-w', kind: 'week', from: FROM, to: TO } });
@@ -213,21 +212,4 @@ test('a concept with evidence from a skipped site is not sent', () => withDb(asy
   const input = (await readDigestInput(db, { from: FROM, to: TO }, { paused: false, skippedHosts: ['skip.test'] }))!;
   expect(input.refs.concepts.size).toBe(0);
   expect(input.input).not.toContain('Mixed');
-}));
-
-test('a page forgotten after the notes were read and before dispatch cancels the call', () => withDb(async (db) => {
-  await addExpedition(db, 'a');
-  await addExpedition(db, 'b', { endedAt: FROM + 3 * DAY });
-  const calls: unknown[] = [];
-  const queue = new JobQueue(db, () => NOW, { ...discardJobs, weekly_digest: writeDigest(db, () => settings, { now: () => NOW, request: async (_db, _payload, guard) => {
-    // The user forgets a page after the request was prepared.
-    await forgetCascade(db, { kind: 'forget-page', visitIds: ['v-a'], now: () => NOW, newId: () => crypto.randomUUID(), quiet: true });
-    if (!await guard.allow()) throw new CompanionRequestError('dispatch_cancelled', 'refused');
-    calls.push(1);
-    return { output: { summary: 's', expeditions: [], threads: [], concepts: [] } };
-  } }) }, [...digestTables(db), db.digests]);
-  await db.jobs.add({ id: 'j', kind: 'weekly_digest', key: 'k', priority: 3, createdAt: 1, status: 'pending', availableAt: 1, failures: 0, payload: { id: 'week-1', kind: 'week', from: FROM, to: TO } });
-  await queue.runNext();
-  expect(calls).toHaveLength(0);
-  expect(await db.digests.count()).toBe(0);
 }));

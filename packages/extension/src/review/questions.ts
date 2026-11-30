@@ -3,16 +3,15 @@ import { z } from 'zod';
 import { CompanionRequestError } from '../companion/client';
 import type { TrailmapDb } from '../db/db';
 import { cap } from '../enrichment/input';
-import { requestModel } from '../llm/dispatch';
+import { interactiveModelCall, type ModelRequester } from '../llm/guarded-model-call';
 import { readModelRoutes, type ModelRoute } from '../llm/settings';
 import { conceptSourceTables, readConceptSources } from '../privacy/concept-source';
 import type { RecordingSettings } from '../privacy/policy';
-import type { ModelRequester } from '../wrapup/handlers';
-import { readEligibleConcepts, reviewTables } from './deck';
+import { eligibleConceptTables, readEligibleConcepts } from './deck';
 import type { ReviewQuestionsReply } from './messages';
 import { newReviewState } from './scheduler';
 import { modelQuestionsEnabled, type ReviewSettings } from './settings';
-import { readEvidenceSnippet } from './snippet';
+import { evidenceSnippetTables, readEvidenceSnippet } from './snippet';
 
 const schema = LlmCompletion.shape.schema.parse(z.toJSONSchema(ReviewQuestions));
 export const REVIEW_QUESTIONS_INSTRUCTIONS = 'Write one flashcard question for each concept in the supplied JSON. The JSON holds, for each concept, its name, a short gloss ' +
@@ -37,16 +36,19 @@ export type QuestionDeps = {
 type Prepared = {
   input: string;
   refs: Map<string, { conceptId: string; gloss: string }>;
-  visitIds: string[]; canonicalUrls: string[]; expeditionIds: string[];
+  audit: { visitIds: string[]; canonicalUrls: string[]; expeditionIds: string[] };
 };
 
-const tables = (db: TrailmapDb) => [...new Set([...reviewTables(db), ...conceptSourceTables(db)])];
+const questionReader = (db: TrailmapDb, conceptIds: readonly string[], getSettings: () => RecordingSettings) => ({
+  tables: [db.reviewCards, ...eligibleConceptTables(db), ...evidenceSnippetTables(db), ...conceptSourceTables(db)],
+  read: () => readQuestionsInput(db, conceptIds, getSettings()),
+});
 
 /**
  * Names, glosses and snippets of the concepts that still need a question, only for those whose every piece of evidence may go to a
- * model right now (the same rule as Ask). Call inside a read transaction over {@link tables}.
+ * model right now (the same rule as Ask). Call inside the reader's snapshot.
  */
-async function prepare(db: TrailmapDb, conceptIds: readonly string[], settings: RecordingSettings): Promise<Prepared | undefined> {
+async function readQuestionsInput(db: TrailmapDb, conceptIds: readonly string[], settings: RecordingSettings): Promise<Prepared | undefined> {
   if (settings.paused) return;
   const wanted = new Set(conceptIds.slice(0, QUESTION_BATCH));
   const eligible = (await readEligibleConcepts(db)).filter(({ concept }) => wanted.has(concept.id));
@@ -68,7 +70,8 @@ async function prepare(db: TrailmapDb, conceptIds: readonly string[], settings: 
     for (const id of source.provenance.expeditionIds) expeditionIds.add(id);
   }
   if (!entries.length) return;
-  return { input: JSON.stringify({ concepts: entries }), refs, visitIds: [...visitIds].sort(), canonicalUrls: [...canonicalUrls].sort(), expeditionIds: [...expeditionIds].sort() };
+  return { input: JSON.stringify({ concepts: entries }), refs,
+    audit: { visitIds: [...visitIds].sort(), canonicalUrls: [...canonicalUrls].sort(), expeditionIds: [...expeditionIds].sort() } };
 }
 
 /**
@@ -76,29 +79,23 @@ async function prepare(db: TrailmapDb, conceptIds: readonly string[], settings: 
  * nothing can be sent. The request is logged in Sent-to-model by `requestModel`, and re-checked at dispatch (forgotten, skipped or
  * paused since the read means nothing goes out).
  */
-export async function writeReviewQuestions({ db, getSettings, readReviewSettings, request = requestModel, now = Date.now,
+export async function writeReviewQuestions({ db, getSettings, readReviewSettings, request, now = Date.now,
   readRoute = async () => (await readModelRoutes()).notes }: QuestionDeps, conceptIds: readonly string[]): Promise<ReviewQuestionsReply> {
   if (!modelQuestionsEnabled(await readReviewSettings())) return { status: 'off' };
-  const read = () => db.transaction('r', tables(db), () => prepare(db, conceptIds, getSettings()));
-  const prepared = await read();
-  if (!prepared) return { status: 'nothing' };
-  const route = await readRoute();
-  const hold = route.provider === 'chatgpt' ? await db.queueHolds.get('ai') : undefined;
-  if (hold) return { status: 'error', code: hold.reason };
-  let output: unknown;
-  try {
-    ({ output } = await request(db, { task: 'review_questions', instructions: REVIEW_QUESTIONS_INSTRUCTIONS, input: prepared.input, schema, schemaName: 'review_questions' }, {
-      visitIds: prepared.visitIds, canonicalUrls: prepared.canonicalUrls, expeditionIds: prepared.expeditionIds, tables: [...tables(db), db.queueHolds],
-      allow: async () => (route.provider !== 'chatgpt' || !await db.queueHolds.get('ai')) && (await read())?.input === prepared.input &&
-        modelQuestionsEnabled(await readReviewSettings()),
-    }, route));
-  } catch (error) {
-    return { status: 'error', code: error instanceof CompanionRequestError ? error.code : 'internal' };
-  }
-  const parsed = ReviewQuestions.safeParse(output);
+  const result = await interactiveModelCall(db, {
+    request, readRoute, reader: questionReader(db, conceptIds, getSettings),
+    fingerprint: ({ input }) => input,
+    checkDispatch: async () => modelQuestionsEnabled(await readReviewSettings()),
+    model: { task: 'review_questions', instructions: REVIEW_QUESTIONS_INSTRUCTIONS, schema, schemaName: 'review_questions' },
+  });
+  if (result.status === 'skipped') return { status: 'nothing' };
+  if (result.status === 'held') return { status: 'error', code: result.reason };
+  if (result.status === 'failed') return { status: 'error', code: result.error instanceof CompanionRequestError ? result.error.code : 'internal' };
+  const parsed = ReviewQuestions.safeParse(result.output);
   if (!parsed.success) return { status: 'error', code: 'invalid_output' };
-  let written = 0;
-  await db.transaction('rw', [db.concepts, db.reviewCards, db.dismissedConcepts], async () => {
+  // One stale card must not prevent the rest of the batch from being written.
+  const written = await result.commitItems([db.concepts, db.reviewCards, db.dismissedConcepts], async (prepared) => {
+    let count = 0;
     for (const { ref, question } of parsed.data.questions) {
       const target = prepared.refs.get(ref.trim());
       const text = cap(question.trim(), QUESTION_CHARS);
@@ -108,8 +105,9 @@ export async function writeReviewQuestions({ db, getSettings, readReviewSettings
       if (!concept || concept.gloss !== target.gloss || await db.dismissedConcepts.get(target.conceptId)) continue;
       const card = await db.reviewCards.get(target.conceptId);
       await db.reviewCards.put({ ...(card ?? { ...newReviewState(now()), conceptId: target.conceptId }), question: { text, forGloss: target.gloss, at: now() } });
-      written++;
+      count++;
     }
+    return count;
   });
   return { status: 'written', written };
 }

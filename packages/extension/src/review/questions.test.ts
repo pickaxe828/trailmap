@@ -4,7 +4,7 @@ import type { ConceptEvidence } from '../concepts/evidence';
 import { openTrailmapDb, type TrailmapDb } from '../db/db';
 import type { ModelRoute } from '../llm/settings';
 import type { RecordingSettings } from '../privacy/policy';
-import type { ModelRequester } from '../wrapup/handlers';
+import type { ModelRequester } from '../llm/guarded-model-call';
 import { readReviewQueue, starConcept } from './deck';
 import { QUESTION_BATCH, writeReviewQuestions, type QuestionDeps } from './questions';
 import type { ReviewSettings } from './settings';
@@ -69,7 +69,7 @@ test('with it on, one call carries names, glosses and snippets, the question is 
   expect(await writeReviewQuestions(deps(model.request, on), [id!])).toEqual({ status: 'written', written: 1 });
   expect(model.calls).toHaveLength(1);
   expect(model.calls[0]).toMatchObject({ task: 'review_questions', input: { concepts: [{ ref: 'c1', name: 'taa0', gloss: 'taa0 gloss', snippet: 'taa0 is a click consonant.' }] },
-    guard: { visitIds: ['a'], canonicalUrls: ['https://learn.test/a'], expeditionIds: ['e1'] } });
+    guard: { sources: { visitIds: ['a'], canonicalUrls: ['https://learn.test/a'], expeditionIds: ['e1'] } } });
   expect((await readReviewQueue(db, NOW)).items[0]).toMatchObject({ conceptId: 'taa0', question: 'What is taa0?', isNew: true });
 });
 
@@ -129,12 +129,17 @@ test('questions for refs that were not sent, empty questions and invalid output 
   expect(await writeReviewQuestions(deps(garbage.request, on), [id!])).toEqual({ status: 'error', code: 'invalid_output' });
 });
 
-test('a concept dismissed while the model worked gets no stored question', async () => {
-  const [id] = await seed();
-  const model = fakeModel((input) => { void db.dismissedConcepts.put({ conceptId: id!, at: 1, evidenceKeys: [] }); return { questions: input.concepts.map(({ ref }) => ({ ref, question: 'Q?' })) }; });
-  await writeReviewQuestions(deps(model.request, on), [id!]);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(await db.reviewCards.count()).toBe(0);
+test('dismissing one Concept while the model works does not prevent saving the other questions', async () => {
+  const ids = await seed('learn.test', 2);
+  const model = fakeModel();
+  const request: ModelRequester = async (...args) => {
+    const response = await model.request(...args);
+    await db.dismissedConcepts.put({ conceptId: ids[0]!, at: 1, evidenceKeys: [] });
+    return response;
+  };
+  expect(await writeReviewQuestions(deps(request, on), ids)).toEqual({ status: 'written', written: 1 });
+  expect(await db.reviewCards.get(ids[0]!)).toBeUndefined();
+  expect((await db.reviewCards.get(ids[1]!))?.question).toBeDefined();
 });
 
 test('a batch is capped, in one call', async () => {

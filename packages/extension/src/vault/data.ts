@@ -1,7 +1,7 @@
 import type { Expedition } from '@trailmap/shared';
 import { canonicalizeUrl } from '../capture/canonical';
 import { renderConceptNote } from '../concepts/note';
-import { readConceptEvidenceBatch, readVisibleConcepts } from '../concepts/read';
+import { conceptEvidenceTables, readConceptEvidenceBatch, readVisibleConcepts, visibleConceptTables } from '../concepts/read';
 import type { TrailmapDb } from '../db/db';
 import { digestTitle } from '../digest/title';
 import { readLooseEnds } from '../digest/loose-ends';
@@ -23,7 +23,7 @@ function exportUrl(raw: string): string | undefined {
 /** The vault and ZIP share this projection. Observe its source tables from the background, not model job hooks. */
 export async function readMarkdownNotes(db: TrailmapDb): Promise<MarkdownNote[]> {
   const { expeditions, visits, notes, concepts, evidence, threads, digests, digestConcepts } = await db.transaction('r',
-    [db.expeditions, db.visits, db.concepts, db.conceptEvidence, db.pages, db.notes, db.threads, db.highlights, db.dismissedConcepts, db.digests], async () => {
+    [db.expeditions, db.visits, db.concepts, db.notes, db.threads, db.digests, ...visibleConceptTables(db), ...conceptEvidenceTables(db)], async () => {
       const [expeditions, visits, notes, concepts, threads] = await Promise.all([
         db.expeditions.toArray(), db.visits.toArray(), db.notes.toArray(), readVisibleConcepts(db), db.threads.toArray(),
       ]);

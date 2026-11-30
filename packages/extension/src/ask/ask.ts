@@ -2,12 +2,11 @@ import { AskAnswer, LlmCompletion } from '@trailmap/shared';
 import { z } from 'zod';
 import { CompanionRequestError } from '../companion/client';
 import type { TrailmapDb } from '../db/db';
-import { requestModel } from '../llm/dispatch';
+import { interactiveModelCall, type ModelRequester } from '../llm/guarded-model-call';
 import { readModelRoutes, type ModelRoute } from '../llm/settings';
 import type { RecordingSettings } from '../privacy/policy';
-import type { ModelRequester } from '../wrapup/handlers';
 import { MAX_ASK_QUESTION, type AskCitation, type AskReply } from './messages';
-import { askTables, readAskInput } from './passages';
+import { askReader } from './passages';
 
 const schema = LlmCompletion.shape.schema.parse(z.toJSONSchema(AskAnswer));
 export const ASK_INSTRUCTIONS = 'Answer the user\'s question using only the passages in the supplied JSON, which come from their own browsing history and notes. ' +
@@ -29,29 +28,23 @@ export type AskDeps = {
 const failure = (code: string, message: string): AskReply => ({ status: 'error', code, message });
 
 /** One question, at most one model call. Citations are the sent passages the model named; anything else it returns is dropped. */
-export async function ask({ db, getSettings, rank, request = requestModel, readRoute = async () => (await readModelRoutes()).notes }: AskDeps, raw: string): Promise<AskReply> {
+export async function ask({ db, getSettings, rank, request, readRoute = async () => (await readModelRoutes()).notes }: AskDeps, raw: string): Promise<AskReply> {
   const question = raw.trim();
   if (!question || question.length > MAX_ASK_QUESTION) return failure('invalid_question', 'Ask a question of up to 300 characters.');
   const ranked = await rank(question);
-  const prepare = () => db.transaction('r', askTables(db), () => readAskInput(db, question, ranked, getSettings()));
-  const prepared = await prepare();
-  if (!prepared) return { status: 'nothing' };
-
-  const route = await readRoute();
-  const hold = route.provider === 'chatgpt' ? await db.queueHolds.get('ai') : undefined;
-  if (hold) return failure(hold.reason, 'AI notes are currently paused or stopped.');
-  let output: unknown;
-  try {
-    ({ output } = await request(db, { task: 'ask', instructions: ASK_INSTRUCTIONS, input: prepared.input, schema, schemaName: 'ask_answer' }, {
-      visitIds: prepared.visitIds, canonicalUrls: prepared.canonicalUrls, expeditionIds: prepared.expeditionIds,
-      tables: [...askTables(db), db.queueHolds],
-      // Forgotten, skipped or paused since the passages were read: send nothing.
-      allow: async () => (route.provider !== 'chatgpt' || !await db.queueHolds.get('ai')) && (await prepare())?.input === prepared.input,
-    }, route));
-  } catch (error) {
+  const result = await interactiveModelCall(db, {
+    request, readRoute, reader: askReader(db, question, ranked, getSettings),
+    fingerprint: ({ input }) => input,
+    model: { task: 'ask', instructions: ASK_INSTRUCTIONS, schema, schemaName: 'ask_answer' },
+  });
+  if (result.status === 'skipped') return { status: 'nothing' };
+  if (result.status === 'held') return failure(result.reason, 'AI notes are currently paused or stopped.');
+  if (result.status === 'failed') {
+    const { error } = result;
     if (error instanceof CompanionRequestError) return failure(error.code, error.message);
     return failure('internal', 'Trailmap could not answer that.');
   }
+  const { prepared, output } = result;
   const parsed = AskAnswer.safeParse(output);
   if (!parsed.success) return failure('invalid_output', 'The model did not return a usable answer.');
   const sent = new Map(prepared.passages.map((passage) => [passage.ref, passage.citation]));

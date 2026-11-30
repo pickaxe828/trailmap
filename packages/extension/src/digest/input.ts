@@ -2,6 +2,7 @@ import type { ModelSources } from '@trailmap/shared';
 import { atlasTables, readAtlas } from '../atlas/data';
 import type { TrailmapDb } from '../db/db';
 import { cap } from '../enrichment/input';
+import type { SnapshotReader } from '../llm/guarded-model-call';
 import { conceptSourceTables, readConceptSources } from '../privacy/concept-source';
 import { fieldNotesSourceTables, readFieldNotes, readNotesProvenance } from '../privacy/field-notes-source';
 import { expeditionMyNotes } from '../privacy/my-notes-source';
@@ -15,9 +16,20 @@ const FIELD_NOTES_CHARS = 2_000;
 const MY_NOTES_CHARS = 1_200;
 const LIVING_NOTE_CHARS = 2_500;
 
-/** Every table `readDigestInput` reads: list them all in its transaction and in the model request's guard. */
-export const digestTables = (db: TrailmapDb) => [...new Set([db.expeditions, db.threads,
-  ...atlasTables(db), ...fieldNotesSourceTables(db), ...conceptSourceTables(db)])];
+export function digestReader(db: TrailmapDb, range: { from: number; to: number }, getSettings: () => RecordingSettings,
+  waiting?: SnapshotReader<boolean>,
+) {
+  return {
+    tables: [db.expeditions, db.threads, ...atlasTables(db), ...fieldNotesSourceTables(db), ...conceptSourceTables(db), ...(waiting?.tables ?? [])],
+    read: async (phase: 'initial' | 'current') => {
+      const found = await readDigestInput(db, range, getSettings());
+      const pending = phase === 'initial' && await waiting?.read(phase);
+      if (!found) return;
+      if (pending) return { skip: 'waiting' as const };
+      return { ...found, audit: { ...found.sources, expeditionIds: found.expeditionIds } };
+    },
+  };
+}
 
 export type DigestInput = {
   /** The JSON the model receives: field notes, living notes (and My notes when allowed). Never Page text. */

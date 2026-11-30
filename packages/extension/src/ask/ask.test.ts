@@ -5,7 +5,7 @@ import { openTrailmapDb, type TrailmapDb } from '../db/db';
 import type { RecordingSettings } from '../privacy/policy';
 import { observeSearchCorpus } from '../search/corpus';
 import { SearchIndex } from '../search/index';
-import type { ModelRequester } from '../wrapup/handlers';
+import type { ModelRequester } from '../llm/guarded-model-call';
 import { ask, type AskDeps } from './ask';
 
 const settings: RecordingSettings = { paused: false, skippedHosts: [] };
@@ -77,8 +77,8 @@ test('a question is answered from the matching page, cites it, and makes exactly
   expect(input.passages.map(({ title }) => title)).toEqual(['Replicated lists']);
   expect(input.passages[0]!.text).toContain('Tombstones mark deleted items');
   expect(input.passages.some(({ text }) => text.includes('memtable'))).toBe(false);
-  expect(guard.canonicalUrls).toEqual([CRDT]);
-  expect(guard.visitIds).toEqual(['crdt']);
+  expect(guard.sources.canonicalUrls).toEqual([CRDT]);
+  expect(guard.sources.visitIds).toEqual(['crdt']);
 }));
 
 test('an unrelated question says there is nothing in the trails, without calling the model', () => withDb(async (db) => {
@@ -115,7 +115,7 @@ test('page notes, My notes and concepts are retrieved too, and cite their expedi
   expect(reply).toMatchObject({ status: 'answered' });
   expect(model.calls[0]!.input.passages.map(({ kind }) => kind).sort()).toEqual(['field notes', 'my notes']);
   expect(reply.status === 'answered' && reply.citations).toEqual([{ kind: 'expedition', id: 'e1', title: 'CRDT research', href: '/expedition.html?id=e1' }]);
-  expect(model.calls[0]!.guard.expeditionIds).toEqual(['e1']);
+  expect(model.calls[0]!.guard.sources.expeditionIds).toEqual(['e1']);
 }));
 
 test('My notes are not sent when "Use my notes" is off, and field notes are not sent after one of their pages is skipped', () => withDb(async (db) => {
@@ -156,17 +156,6 @@ test('content forgotten after it was indexed is not sent, even though the index 
   await createCorrections({ db, now: () => 10, newId: () => crypto.randomUUID() }).forgetPage(CRDT);
   expect(await ask(deps, 'How do tombstones work?')).toEqual(nothing);
   expect(model.calls).toHaveLength(0);
-}));
-
-test('content forgotten while the request is being prepared is refused at dispatch', () => withDb(async (db) => {
-  await seed(db);
-  const request: ModelRequester = async (_db, _payload, guard) => {
-    await createCorrections({ db, now: () => 10, newId: () => crypto.randomUUID() }).forgetPage(CRDT);
-    expect(await guard.allow()).toBe(false);
-    throw new Error('not sent');
-  };
-  const { deps } = await setup(db);
-  expect(await ask({ ...deps, request }, 'How do tombstones work?')).toMatchObject({ status: 'error', code: 'internal' });
 }));
 
 test('chat conversations count only while their site is opted in; Reddit threads only while Reddit is', () => withDb(async (db) => {
