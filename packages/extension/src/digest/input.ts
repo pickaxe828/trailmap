@@ -1,5 +1,5 @@
 import type { ModelSources } from '@trailmap/shared';
-import { atlasTables, readAtlas } from '../atlas/data';
+import { conceptMapTables, readConceptMap } from '../concepts/map/data';
 import type { TrailmapDb } from '../db/db';
 import { cap } from '../enrichment/input';
 import type { SnapshotReader } from '../llm/guarded-model-call';
@@ -20,7 +20,7 @@ export function digestReader(db: TrailmapDb, range: { from: number; to: number }
   waiting?: SnapshotReader<boolean>,
 ) {
   return {
-    tables: [db.expeditions, db.threads, ...atlasTables(db), ...fieldNotesSourceTables(db), ...conceptSourceTables(db), ...(waiting?.tables ?? [])],
+    tables: [db.expeditions, db.threads, ...conceptMapTables(db), ...fieldNotesSourceTables(db), ...conceptSourceTables(db), ...(waiting?.tables ?? [])],
     read: async (phase: 'initial' | 'current') => {
       const found = await readDigestInput(db, range, getSettings());
       const pending = phase === 'initial' && await waiting?.read(phase);
@@ -82,11 +82,11 @@ export async function readDigestInput(db: TrailmapDb, range: { from: number; to:
   }
 
   // New concepts: first seen this week, learned/studied or only seen, and every piece of evidence behind them sendable.
-  const atlas = await readAtlas(db);
+  const conceptMap = await readConceptMap(db);
   const conceptEntries: { id: string; ref: string; name: string; strength: string }[] = [];
   const conceptSources: ModelSources[] = [];
   const conceptExpeditions = new Set<string>();
-  const fresh = [...atlas.concepts, ...atlas.seen].filter(({ firstSeen }) => firstSeen >= range.from && firstSeen < range.to)
+  const fresh = [...conceptMap.concepts, ...conceptMap.seen].filter(({ firstSeen }) => firstSeen >= range.from && firstSeen < range.to)
     .sort((a, b) => Number(b.strength === 'learned') - Number(a.strength === 'learned') || a.firstSeen - b.firstSeen || a.id.localeCompare(b.id));
   for (const concept of fresh) {
     if (conceptEntries.length >= MAX_DIGEST_CONCEPTS) break;

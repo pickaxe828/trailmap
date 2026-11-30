@@ -31,14 +31,14 @@ test('a symbol-only wrap-up title is retried, and the stored title names the sym
   expect(wrapUps[0]!.instructions).toContain('readable words');
   expect(wrapUps[1]!.instructions).toContain('no readable words');
 
-  const journal = await openExtensionPage('journal.html');
+  const expeditionsPage = await openExtensionPage('expeditions.html');
   for (const query of ['pharyngealization', 'ˤ']) {
-    await journal.getByRole('searchbox', { name: 'Search Journal' }).fill(query);
-    await expect(journal.getByRole('link', { name: /pharyngealization mark in IPA/ }).first()).toBeVisible();
+    await expeditionsPage.getByRole('searchbox', { name: 'Search' }).fill(query);
+    await expect(expeditionsPage.getByRole('link', { name: /pharyngealization mark in IPA/ }).first()).toBeVisible();
   }
 });
 
-test('IPA glyphs render, not tofu, in the Journal, the Expedition page, the Atlas and the side panel', async ({ openExtensionPage }, info) => {
+test('IPA glyphs render, not tofu, on the Expeditions page, the Expedition page, the concept map and the side panel', async ({ openExtensionPage }, info) => {
   const proof = (name: string) => process.env.PROOF_DIR ? join(process.env.PROOF_DIR, name) : info.outputPath(name);
   const setup = await openExtensionPage('sidepanel.html');
   const expeditions: Expedition[] = [
@@ -70,14 +70,14 @@ test('IPA glyphs render, not tofu, in the Journal, the Expedition page, the Atla
   });
 
   const pages = [
-    ['journal', await openExtensionPage('journal.html'), 'ˤ: the pharyngealization mark in IPA'],
+    ['expeditions', await openExtensionPage('expeditions.html'), 'ˤ: the pharyngealization mark in IPA'],
     ['expedition', await openExtensionPage('expedition.html?id=ipa-0'), 'ˤ: the pharyngealization mark in IPA'],
-    ['atlas', await openExtensionPage('atlas.html'), undefined],
+    ['concepts', await openExtensionPage('concepts.html'), undefined],
     ['sidepanel', await openExtensionPage('sidepanel.html'), 'ʕ and ʔ: pharyngeal and glottal sounds'],
   ] as const;
   for (const [name, page, text] of pages) {
     await page.setViewportSize({ width: 1280, height: 900 });
-    if (name === 'journal') await page.getByRole('button', { name: 'May 2025 (3)' }).click();
+    if (name === 'expeditions') await page.getByRole('button', { name: 'May 2025 (3)' }).click();
     if (text) await expect(page.getByText(text).first()).toBeVisible();
     // The theme's system stack ends with fonts that cover IPA, ahead of the generic family.
     expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--font-family-body') || getComputedStyle(document.documentElement).getPropertyValue('--font-family-body'))).toContain('DejaVu Sans');

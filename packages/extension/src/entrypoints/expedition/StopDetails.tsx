@@ -6,7 +6,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { AiTurn, Visit } from '@trailmap/shared';
 import { OPEN_AI_CITATION, type OpenAiCitation } from '../../capture/citation-messages';
-import type { ExpeditionReview } from '../../journal/data';
+import type { ExpeditionReview } from '../../expeditions/data';
 import { webUrl } from '../../ui/web-url';
 
 export function visitTitle(visit: Visit): string {

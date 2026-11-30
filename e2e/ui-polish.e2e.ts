@@ -139,22 +139,22 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const star = panel.getByRole('button', { name: 'Star page', exact: true });
       await textDoesNotOverlap(panel.getByRole('treeitem').getByText(url, { exact: true }), star);
       await contrast(star.getByText('Star page'), 4.5);
-      await contrast(panel.getByRole('link', { name: 'Open Journal' }).locator('svg path'), 3, 'stroke');
+      await contrast(panel.getByRole('link', { name: 'Open Expeditions' }).locator('svg path'), 3, 'stroke');
       await contrast(panel.getByRole('link', { name: 'Settings', exact: true }).locator('svg path'), 3, 'stroke');
       await panel.screenshot({ path: proof('side-panel'), fullPage: true });
 
-      const journal = await open('journal.html');
-      await textDoesNotOverlap(journal.getByRole('heading', { name: url }));
-      await journal.screenshot({ path: proof('journal'), fullPage: true });
-      await journal.getByRole('searchbox', { name: 'Search Journal' }).fill('tombstones');
-      const result = journal.getByRole('link', { name: /^https:\/\/www\.google\.com/ });
+      const expeditionsPage = await open('expeditions.html');
+      await textDoesNotOverlap(expeditionsPage.getByRole('heading', { name: url }));
+      await expeditionsPage.screenshot({ path: proof('expeditions'), fullPage: true });
+      await expeditionsPage.getByRole('searchbox', { name: 'Search' }).fill('tombstones');
+      const result = expeditionsPage.getByRole('link', { name: /^https:\/\/www\.google\.com/ });
       await expect(result).toHaveAttribute('href', url);
       const resultTitle = result.getByText(url, { exact: true });
       await textDoesNotOverlap(resultTitle);
-      await journal.screenshot({ path: proof('search'), fullPage: true });
+      await expeditionsPage.screenshot({ path: proof('search'), fullPage: true });
       if (width === 360) {
         await resultTitle.hover();
-        await expect(journal.getByRole('tooltip')).toHaveText(url);
+        await expect(expeditionsPage.getByRole('tooltip')).toHaveText(url);
       }
 
       const settings = await open('settings.html#privacy');

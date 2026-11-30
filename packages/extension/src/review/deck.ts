@@ -1,11 +1,11 @@
 import type { Concept } from '@trailmap/shared';
-import { atlasTables, readAtlas } from '../atlas/data';
+import { conceptMapTables, readConceptMap } from '../concepts/map/data';
 import type { TrailmapDb } from '../db/db';
 import { DAY_MS, gradeCard, newReviewState, type ReviewRating, type ReviewState } from './scheduler';
 import { evidenceSnippetTables, readEvidenceSnippet, type Snippet } from './snippet';
 import type { ConceptStar } from './types';
 
-/** New cards introduced in any 24 hours, so turning review on never dumps a whole Atlas into one sitting. */
+/** New cards introduced in any 24 hours, so turning review on never dumps a whole ConceptMap into one sitting. */
 export const NEW_CARDS_PER_DAY = 10;
 /** One sitting's queue is at most this many cards. */
 export const QUEUE_LIMIT = 50;
@@ -34,18 +34,18 @@ export type ReviewQueue = {
   nextDue?: number;
 };
 
-export const eligibleConceptTables = (db: TrailmapDb) => [...atlasTables(db), db.conceptStars];
+export const eligibleConceptTables = (db: TrailmapDb) => [...conceptMapTables(db), db.conceptStars];
 const reviewTables = (db: TrailmapDb) => [db.reviewCards, db.reviewLogs, ...eligibleConceptTables(db), ...evidenceSnippetTables(db)];
 
 /**
- * What can be reviewed: every Concept the user learned (PLAN §4.5) plus the ones they starred. `readAtlas` already leaves out
+ * What can be reviewed: every Concept the user learned (PLAN §4.5) plus the ones they starred. `readConceptMap` already leaves out
  * "I didn't learn this" Concepts and errand-only evidence, so a dismissed Concept never gets a card, starred or not.
  * Uses `eligibleConceptTables`.
  */
 export async function readEligibleConcepts(db: TrailmapDb): Promise<{ concept: Concept; starred: boolean }[]> {
-  const [atlas, stars] = await Promise.all([readAtlas(db), db.conceptStars.toArray()]);
+  const [conceptMap, stars] = await Promise.all([readConceptMap(db), db.conceptStars.toArray()]);
   const starred = new Set(stars.map(({ conceptId }) => conceptId));
-  const shown = [...atlas.concepts, ...atlas.seen];
+  const shown = [...conceptMap.concepts, ...conceptMap.seen];
   return shown.filter((concept) => starred.has(concept.id) || ('strength' in concept && concept.strength === 'learned'))
     .map((concept) => ({ concept, starred: starred.has(concept.id) }));
 }

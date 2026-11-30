@@ -1,5 +1,5 @@
 import type { EvidenceStrength } from '../concepts/strength';
-import { readAtlas } from '../atlas/data';
+import { readConceptMap } from '../concepts/map/data';
 import type { TrailmapDb } from '../db/db';
 import { readLooseEnds, type LooseEnd } from './loose-ends';
 import type { Digest } from './types';
@@ -22,8 +22,8 @@ export function readDigests(db: TrailmapDb): Promise<DigestView[]> {
   return db.transaction('r', [db.digests, db.expeditions, db.threads, db.concepts, db.conceptEvidence, db.visits, db.highlights, db.dismissedConcepts, db.edges], async () => {
     const digests = await db.digests.orderBy('to').reverse().toArray();
     if (!digests.length) return [];
-    const atlas = await readAtlas(db);
-    const concepts = new Map([...atlas.concepts, ...atlas.seen].map((concept) => [concept.id, concept]));
+    const conceptMap = await readConceptMap(db);
+    const concepts = new Map([...conceptMap.concepts, ...conceptMap.seen].map((concept) => [concept.id, concept]));
     const views: DigestView[] = [];
     for (const digest of digests) {
       const [expeditions, threads, pickingUp, sources] = await Promise.all([
@@ -44,7 +44,7 @@ export function readDigests(db: TrailmapDb): Promise<DigestView[]> {
   });
 }
 
-/** What the Journal's digest section shows: the digests and whether a digest job is queued or running. */
+/** What the Expeditions page’s digest section shows: the digests and whether a digest job is queued or running. */
 export async function readDigestPanel(db: TrailmapDb) {
   const [digests, working] = await Promise.all([readDigests(db),
     db.jobs.where('status').anyOf('pending', 'leased').filter(({ kind }) => kind === 'weekly_digest').count()]);

@@ -3,7 +3,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { useCallback } from 'react';
 import { useCompanionStatus } from '../../companion/useCompanionStatus';
 import type { TrailmapDb } from '../../db/db';
-import { useJournalData } from '../../journal/data';
+import { useLiveData } from '../../expeditions/data';
 import { RecordingControls } from '../../privacy/RecordingControls';
 import { readPickingUp } from '../../threads/picking-up';
 import { useLiveTrail } from '../../trail/useLiveTrail';
@@ -26,7 +26,7 @@ export function App() {
   const expeditionId = trail?.open.find(({ visits }) => visits.some((visit) =>
     visit.id === currentVisitId && !visit.privacyBlocked,
   ))?.expedition.id;
-  const pickingUp = useJournalData(useCallback((db: TrailmapDb) =>
+  const pickingUp = useLiveData(useCallback((db: TrailmapDb) =>
     expeditionId ? readPickingUp(db, expeditionId) : Promise.resolve(undefined), [expeditionId],
   ))?.data;
   return (

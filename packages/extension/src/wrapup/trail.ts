@@ -1,7 +1,7 @@
 import type { Expedition, FieldNotesDraft, Highlight, Page, Query, Visit } from '@trailmap/shared';
 import { googleSearchSurface } from '../capture/search';
 import { cap } from '../enrichment/input';
-import { dismissed } from '../journal/suggestions';
+import { dismissed } from '../expeditions/suggestions';
 import { pageCapture, pageEnrichment, type PageSource } from '../privacy/page-source';
 import { eligibleMetadata as allowed, type RecordingSettings } from '../privacy/policy';
 import { allowsSources, modelSources } from '../privacy/sources';

@@ -6,9 +6,9 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useCallback, useEffect, type ReactNode } from 'react';
 import { ModelJobAttention } from './ModelJobAttention';
-import { JOURNAL_PATH, TrailmapNavigation, type TrailmapSection } from './TrailmapNavigation';
+import { EXPEDITIONS_PATH, TrailmapNavigation, type TrailmapSection } from './TrailmapNavigation';
 
-export const JOURNAL_SEARCH_PARAM = 'focus-search';
+export const FOCUS_SEARCH_PARAM = 'focus-search';
 
 function searchShortcut(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return false;
@@ -19,19 +19,19 @@ function searchShortcut(event: KeyboardEvent) {
   return !(target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')));
 }
 
-export function TrailmapShell({ title, description, section, journalDetail = false, actions, focusJournalSearch, children }: {
+export function TrailmapShell({ title, description, section, expeditionsDetail = false, actions, onFocusSearch, children }: {
   title: string;
   description: string;
   section?: TrailmapSection;
-  journalDetail?: boolean;
+  expeditionsDetail?: boolean;
   actions?: ReactNode;
-  focusJournalSearch?: () => void;
+  onFocusSearch?: () => void;
   children: ReactNode;
 }) {
   const openSearch = useCallback(() => {
-    if (focusJournalSearch) focusJournalSearch();
-    else window.location.assign(`${JOURNAL_PATH}?${JOURNAL_SEARCH_PARAM}`);
-  }, [focusJournalSearch]);
+    if (onFocusSearch) onFocusSearch();
+    else window.location.assign(`${EXPEDITIONS_PATH}?${FOCUS_SEARCH_PARAM}`);
+  }, [onFocusSearch]);
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (!searchShortcut(event)) return;
@@ -42,20 +42,20 @@ export function TrailmapShell({ title, description, section, journalDetail = fal
     return () => window.removeEventListener('keydown', keydown);
   }, [openSearch]);
 
-  const fullBleed = section === 'trail' || section === 'atlas';
-  const maxWidth = fullBleed ? undefined : section === 'journal' || journalDetail ? '72rem' : '44rem';
+  const fullBleed = section === 'visits' || section === 'concepts';
+  const maxWidth = fullBleed ? undefined : section === 'expeditions' || expeditionsDetail ? '72rem' : '44rem';
   return (
     <VStack className="min-h-dvh bg-body [&_:is(main,[role=main])]:bg-body">
       <AppShell variant="section" height="fill" mobileNav={false} topNav={
-        <TrailmapNavigation section={journalDetail ? 'journal' : section} detail={journalDetail} onSearch={openSearch} />
+        <TrailmapNavigation section={expeditionsDetail ? 'expeditions' : section} detail={expeditionsDetail} onSearch={openSearch} />
       }>
         <VStack width="100%" maxWidth={maxWidth} minHeight="100%" className="mx-auto">
           <VStack paddingInline={4} className="[&:not(:empty)]:pt-4">
             <ModelJobAttention />
           </VStack>
           <VStack as="header" gap={2} padding={4} className={fullBleed ? 'border-b border-border' : undefined}>
-            {journalDetail && <Breadcrumbs variant="supporting">
-              <BreadcrumbItem href={JOURNAL_PATH}>Journal</BreadcrumbItem>
+            {expeditionsDetail && <Breadcrumbs variant="supporting">
+              <BreadcrumbItem href={EXPEDITIONS_PATH}>Expeditions</BreadcrumbItem>
               <BreadcrumbItem isCurrent><Text maxLines={1}>{title}</Text></BreadcrumbItem>
             </Breadcrumbs>}
             <HStack align="center" justify="between" gap={3} wrap="wrap">
@@ -66,7 +66,7 @@ export function TrailmapShell({ title, description, section, journalDetail = fal
               {actions}
             </HStack>
           </VStack>
-          <VStack gap={4} padding={section === 'trail' ? 0 : 4} paddingBlockStart={fullBleed ? undefined : 0}
+          <VStack gap={4} padding={section === 'visits' ? 0 : 4} paddingBlockStart={fullBleed ? undefined : 0}
             className="min-h-0 grow">
             {children}
           </VStack>

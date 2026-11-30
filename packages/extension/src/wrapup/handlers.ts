@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CompanionRequestError } from '../companion/client';
 import type { TrailmapDb } from '../db/db';
 import { jobId, enqueueJob, JOB_PRIORITY, type JobHandlers } from '../jobs/queue';
-import { dismissed } from '../journal/suggestions';
+import { dismissed } from '../expeditions/suggestions';
 import { queuedModelCall, type ModelRequester } from '../llm/guarded-model-call';
 import { pageCapture } from '../privacy/page-source';
 import { eligibleMetadata, type RecordingSettings } from '../privacy/policy';

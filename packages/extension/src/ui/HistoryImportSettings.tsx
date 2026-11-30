@@ -14,7 +14,7 @@ import {
 function resultText(status: HistoryImportStatus): string {
   switch (status.state) {
     case 'done': return status.added === 0 ? 'No new Visits to import.' : `Imported ${visits(status.added)}.`;
-    case 'cancelled': return status.added === 0 ? 'Import cancelled. No Visits were added.' : `Import cancelled. ${visits(status.added)} already imported will stay in your Journal.`;
+    case 'cancelled': return status.added === 0 ? 'Import cancelled. No Visits were added.' : `Import cancelled. ${visits(status.added)} already imported will stay on the Visits page.`;
     case 'paused': return 'Resume recording in Privacy before importing history.';
     case 'failed': return 'The import could not finish. You can try again without adding duplicates.';
     default: return '';

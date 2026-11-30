@@ -282,11 +282,11 @@ modelTest('the first typed AI Mode question and same-page follow-up share one en
   await expect.poll(async () => (await readCapture('conceptEvidence')).some(({ visitId }) => visitId === visit!.id)).toBe(true);
   await expect.poll(async () => (await readCapture('edges')).find(({ type }) => type === 'related_to'))
     .toMatchObject({ evidence: [visit!.id] });
-  const atlas = await openExtensionPage('atlas.html');
-  await atlas.getByRole('combobox', { name: 'Find a concept' }).fill('Rayleigh scattering');
-  await atlas.getByRole('option', { name: 'Rayleigh scattering', exact: true }).click();
-  await expect(atlas.getByRole('heading', { name: 'Rayleigh scattering', exact: true })).toBeVisible();
-  await expect(atlas.getByText('AI-generated, not an independent source')).toBeVisible();
+  const concepts = await openExtensionPage('concepts.html');
+  await concepts.getByRole('combobox', { name: 'Find a concept' }).fill('Rayleigh scattering');
+  await concepts.getByRole('option', { name: 'Rayleigh scattering', exact: true }).click();
+  await expect(concepts.getByRole('heading', { name: 'Rayleigh scattering', exact: true })).toBeVisible();
+  await expect(concepts.getByText('AI-generated, not an independent source')).toBeVisible();
   const attempts = await (await fetch(mockOrigin + '/test/calls')).json() as { input: { content: string }[] }[];
   const transcriptPrompt = attempts.find(({ input }) => input[0]?.content.includes(`User question (what I wanted to learn): ${NEXT}`));
   expect(transcriptPrompt?.input[0]?.content).toContain('AI-generated answer: Air scatters');

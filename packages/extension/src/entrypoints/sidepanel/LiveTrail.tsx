@@ -18,7 +18,7 @@ import { buildTrail, type TrailNode } from '../../trail/tree';
 import type { useLiveTrail } from '../../trail/useLiveTrail';
 import { WRAP_UP_MESSAGE, type WrapUpRequest } from '../../wrapup/messages';
 import { correct } from '../../corrections/client';
-import { expeditionHref } from '../../journal/links';
+import { expeditionHref } from '../../expeditions/links';
 import type { PriorRead } from '../../threads/picking-up';
 import { useSiteSkipped } from './corrections-client';
 

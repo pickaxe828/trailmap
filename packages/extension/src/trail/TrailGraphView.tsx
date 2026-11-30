@@ -12,7 +12,7 @@ import {
 import '@xyflow/react/dist/base.css';
 import type { Visit } from '@trailmap/shared';
 import { memo, useMemo, type DragEvent } from 'react';
-import { expeditionHref } from '../journal/links';
+import { expeditionHref } from '../expeditions/links';
 import { trailFavicon } from '../platform/browser';
 import { webUrl } from '../ui/web-url';
 import { formatActiveTime } from './format';

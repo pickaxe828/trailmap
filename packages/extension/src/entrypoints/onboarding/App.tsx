@@ -10,7 +10,7 @@ import { useCompanionStatus } from '../../companion/useCompanionStatus';
 import { ProviderSettings } from '../../llm/ProviderSettings';
 import { PrivacySettings } from '../../privacy/PrivacySettings';
 import { HistoryImportSettings } from '../../ui/HistoryImportSettings';
-import { JOURNAL_PATH } from '../../ui/TrailmapNavigation';
+import { EXPEDITIONS_PATH } from '../../ui/TrailmapNavigation';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { VaultSettings } from '../../vault/VaultSettings';
 
@@ -63,7 +63,7 @@ export function App() {
           </>
         )}
         {step === 'providers' && <Button label="Next: Optional extras" variant="primary" size="sm" onClick={() => setStep('extras')} />}
-        {step === 'extras' && <Button label="Finish setup" variant="primary" size="sm" onClick={() => window.location.assign(JOURNAL_PATH)} />}
+        {step === 'extras' && <Button label="Finish setup" variant="primary" size="sm" onClick={() => window.location.assign(EXPEDITIONS_PATH)} />}
       </HStack>
     </TrailmapShell>
   );

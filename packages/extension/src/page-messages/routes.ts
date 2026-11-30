@@ -5,7 +5,7 @@ import { COMPANION_RECONNECT_MESSAGE, CompanionReconnectRequest } from '../compa
 import { CORRECTION_MESSAGE, CorrectionRequest } from '../corrections/messages';
 import { DIGEST_MESSAGE, DigestRequest } from '../digest/messages';
 import { RETRY_MODEL_JOBS, RetryModelJobsRequest } from '../jobs/messages';
-import { JOURNAL_CORRECTION, journalMessage } from '../journal/messages';
+import { EXPEDITIONS_CORRECTION, expeditionsMessage } from '../expeditions/messages';
 import { SUMMARIZE_PAGE, SummarizePageRequest } from '../llm/page-summary';
 import { RECORDING_MESSAGE, RecordingRequest } from '../privacy/messages';
 import { REVIEW_QUESTIONS_MESSAGE, ReviewQuestionsRequest } from '../review/messages';
@@ -17,25 +17,25 @@ import { definePageRequest } from './router';
 const panel = 'sidepanel.html';
 const settings = 'settings.html';
 const onboarding = 'onboarding.html';
-const journal = 'journal.html';
+const expeditions = 'expeditions.html';
 const expedition = 'expedition.html';
 const exactPanel = { exact: panel } as const;
 const setupPages = [panel, settings, onboarding] as const;
 
 /** The worker's one-shot page request allowlist. Schemas and handlers belong to the features. */
 export const pageRequests = {
-  ask: definePageRequest({ type: ASK_MESSAGE, schema: AskRequest, pages: [journal] }),
-  digest: definePageRequest({ type: DIGEST_MESSAGE, schema: DigestRequest, pages: [journal] }),
+  ask: definePageRequest({ type: ASK_MESSAGE, schema: AskRequest, pages: [expeditions] }),
+  digest: definePageRequest({ type: DIGEST_MESSAGE, schema: DigestRequest, pages: [expeditions] }),
   review: definePageRequest({ type: REVIEW_QUESTIONS_MESSAGE, schema: ReviewQuestionsRequest, pages: ['review.html'] }),
-  search: definePageRequest({ type: SEARCH_MESSAGE, schema: SearchRequest, pages: [journal] }),
+  search: definePageRequest({ type: SEARCH_MESSAGE, schema: SearchRequest, pages: [expeditions] }),
   jobs: definePageRequest({ type: RETRY_MODEL_JOBS, schema: RetryModelJobsRequest, pages: [settings], allowMissingFrame: true }),
   corrections: definePageRequest({
     type: CORRECTION_MESSAGE, schema: CorrectionRequest, pages: [exactPanel, expedition], allowMissingFrame: true,
     authorize: ({ action }, page) => page === panel || ['rename', 'merge', 'move', 'my-notes'].includes(action),
   }),
-  journal: definePageRequest({
-    type: JOURNAL_CORRECTION, schema: journalMessage, pages: [journal, expedition], allowMissingFrame: true,
-    authorize: ({ input }, page) => page === journal || input.action === 'classify' || input.action === 'undo',
+  expeditions: definePageRequest({
+    type: EXPEDITIONS_CORRECTION, schema: expeditionsMessage, pages: [expeditions, expedition], allowMissingFrame: true,
+    authorize: ({ input }, page) => page === expeditions || input.action === 'classify' || input.action === 'undo',
   }),
   privacy: definePageRequest({
     type: RECORDING_MESSAGE, schema: RecordingRequest, pages: setupPages, allowMissingFrame: true,
@@ -53,7 +53,7 @@ export const pageRequests = {
     },
   }),
   threads: definePageRequest({
-    type: THREAD_CORRECTION, schema: ThreadCorrectionRequest, pages: [journal, 'thread.html'], allowMissingFrame: true,
+    type: THREAD_CORRECTION, schema: ThreadCorrectionRequest, pages: [expeditions, 'thread.html'], allowMissingFrame: true,
   }),
   summary: definePageRequest({ type: SUMMARIZE_PAGE, schema: SummarizePageRequest, pages: [exactPanel], allowMissingFrame: true }),
   wrapUp: definePageRequest({ type: WRAP_UP_MESSAGE, schema: WrapUpRequest, pages: [exactPanel], allowMissingFrame: true }),

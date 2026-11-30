@@ -7,7 +7,7 @@ import { signInToMockChatGpt, test } from './model-fixtures';
 
 test.use({ companionInstalled: true });
 
-test('two related sittings become one Journal thread with both trails and an incremental living note', async ({
+test('two related sittings become one Expeditions thread with both trails and an incremental living note', async ({
   context, openExtensionPage, readCapture, mockOrigin,
 }, info) => {
   const panel = await openExtensionPage('sidepanel.html');
@@ -42,24 +42,24 @@ test('two related sittings become one Journal thread with both trails and an inc
   expect(await wrapUp('session-0')).toBe(true);
   await expect.poll(async () => (await readCapture('expeditions')).find(({ id }) => id === 'session-0')?.fieldNotes,
     { timeout: 0, message: 'the first Expedition has persisted field notes' }).toContain('A tombstone');
-  const journal = await openExtensionPage('journal.html');
-  await expect(journal.getByRole('link', { name: 'CRDT replication basics' })).toBeVisible();
-  await expect(journal.getByText('2 sessions')).toHaveCount(0);
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expect(expeditionsPage.getByRole('link', { name: 'CRDT replication basics' })).toBeVisible();
+  await expect(expeditionsPage.getByText('2 sessions')).toHaveCount(0);
 
   await seed(panel, { expeditions: [expeditions[1]!], visits: [visits[1]!], conceptEvidence: [conceptEvidence[1]!] });
   expect(await wrapUp('session-1')).toBe(true);
-  await expect(journal.getByText('2 sessions')).toBeVisible({ timeout: 30_000 });
-  await expect(journal.getByRole('link', { name: 'CRDT replication deletes' })).toHaveCount(0);
+  await expect(expeditionsPage.getByText('2 sessions')).toBeVisible({ timeout: 30_000 });
+  await expect(expeditionsPage.getByRole('link', { name: 'CRDT replication deletes' })).toHaveCount(0);
   const proof = (name: string) => process.env.PROOF_DIR ? join(process.env.PROOF_DIR, name) : info.outputPath(name);
-  await journal.screenshot({ path: proof('journal.png') });
-  await journal.getByRole('heading', { name: 'CRDT replication basics' }).click();
-  await expect(journal.getByRole('link', { name: 'CRDT replication deletes' })).toBeVisible();
-  await expect(journal.getByRole('link', { name: 'Replicated lists primer' })).toBeVisible();
-  await expect(journal.getByRole('link', { name: 'Replicated lists revisited' })).toBeVisible();
-  await expect(journal.getByText('Revisited: Replicated lists revisited')).toBeVisible();
-  await expect(journal.getByText('Concepts returned: Tombstone')).toBeVisible();
-  await expect(journal.getByText('Both sessions support the revised conclusion.')).toBeVisible({ timeout: 30_000 });
-  await journal.screenshot({ path: proof('thread.png'), fullPage: true });
+  await expeditionsPage.screenshot({ path: proof('expeditions.png') });
+  await expeditionsPage.getByRole('heading', { name: 'CRDT replication basics' }).click();
+  await expect(expeditionsPage.getByRole('link', { name: 'CRDT replication deletes' })).toBeVisible();
+  await expect(expeditionsPage.getByRole('link', { name: 'Replicated lists primer' })).toBeVisible();
+  await expect(expeditionsPage.getByRole('link', { name: 'Replicated lists revisited' })).toBeVisible();
+  await expect(expeditionsPage.getByText('Revisited: Replicated lists revisited')).toBeVisible();
+  await expect(expeditionsPage.getByText('Concepts returned: Tombstone')).toBeVisible();
+  await expect(expeditionsPage.getByText('Both sessions support the revised conclusion.')).toBeVisible({ timeout: 30_000 });
+  await expeditionsPage.screenshot({ path: proof('thread.png'), fullPage: true });
 
   const calls = await (await fetch(mockOrigin + '/test/calls')).json() as { text?: { format: { name: string } }; input: { content: string }[] }[];
   const notes = calls.filter((call) => call.text?.format.name === 'living_note').map((call) => JSON.parse(call.input[0]!.content));
@@ -68,12 +68,12 @@ test('two related sittings become one Journal thread with both trails and an inc
   expect(notes[1]).toMatchObject({ livingNote: 'The first session explains tombstones.', fieldNotes: expect.stringContaining('A tombstone records') });
   expect(JSON.stringify(notes)).not.toContain('Raw article text');
 
-  await journal.getByRole('button', { name: 'Rename thread' }).click();
-  await journal.getByRole('textbox', { name: 'Thread name' }).fill('Replicated list research');
-  await journal.getByRole('button', { name: 'Rename', exact: true }).click();
-  await expect(journal.getByRole('heading', { name: 'Replicated list research' })).toBeVisible();
-  await journal.getByRole('button', { name: 'Mark done' }).click();
-  await expect(journal.getByText('Done', { exact: true })).toBeVisible();
+  await expeditionsPage.getByRole('button', { name: 'Rename thread' }).click();
+  await expeditionsPage.getByRole('textbox', { name: 'Thread name' }).fill('Replicated list research');
+  await expeditionsPage.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect(expeditionsPage.getByRole('heading', { name: 'Replicated list research' })).toBeVisible();
+  await expeditionsPage.getByRole('button', { name: 'Mark done' }).click();
+  await expect(expeditionsPage.getByText('Done', { exact: true })).toBeVisible();
   await expect.poll(async () => (await readCapture('corrections')).sort((a, b) => a.at - b.at).map(({ kind }) => kind))
     .toEqual(['thread-rename', 'thread-done']);
 });
@@ -100,9 +100,9 @@ test('two related sittings that are not near-duplicates get a "Part of …?" sug
     await wrapUp(expedition.id);
     await expect.poll(async () => (await readCapture('expeditions')).find(({ id }) => id === expedition.id)?.fieldNotes).toContain('A tombstone');
   }
-  const journal = await openExtensionPage('journal.html');
-  await expect(journal.getByRole('button', { name: 'Add: Part of Epaxial musculature?' })).toBeVisible({ timeout: 30_000 });
-  await expect(journal.getByText('2 sessions')).toHaveCount(0);
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expect(expeditionsPage.getByRole('button', { name: 'Add: Part of Epaxial musculature?' })).toBeVisible({ timeout: 30_000 });
+  await expect(expeditionsPage.getByText('2 sessions')).toHaveCount(0);
   const settings = await openExtensionPage('settings.html#diagnostics');
   const run = settings.getByRole('region', { name: 'Thread match for Back muscle group' });
   await expect(run.getByText('A possible match: "Part of …?" is shown.')).toBeVisible();
@@ -124,21 +124,21 @@ test('a one-tap suggestion groups two sessions; detaching restores their Expedit
     threadSuggestion: i ? { kind: 'expedition', id: 'session-0' } : undefined,
   }));
   await seed(setup, { expeditions });
-  const journal = await openExtensionPage('journal.html');
-  const suggestion = journal.getByRole('button', { name: 'Add: Part of Replica clocks?' });
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  const suggestion = expeditionsPage.getByRole('button', { name: 'Add: Part of Replica clocks?' });
   await expect(suggestion).toBeVisible();
-  await journal.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'suggestion.png') : info.outputPath('suggestion.png') });
+  await expeditionsPage.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'suggestion.png') : info.outputPath('suggestion.png') });
   await suggestion.click();
-  await expect(journal.getByText('2 sessions')).toBeVisible();
-  await journal.getByRole('heading', { name: 'Replica clocks' }).click();
-  await journal.getByRole('button', { name: 'Detach session' }).last().click();
-  await journal.getByRole('button', { name: 'Detach', exact: true }).click();
-  await expect(journal.getByRole('link', { name: 'Clock drift' })).toBeVisible();
-  await expect(journal.getByRole('link', { name: 'Replica clocks' })).toBeVisible();
-  await expect(journal.getByText('2 sessions')).toHaveCount(0);
-  await expect(journal.getByText('Part of Replica clocks?')).toHaveCount(0);
+  await expect(expeditionsPage.getByText('2 sessions')).toBeVisible();
+  await expeditionsPage.getByRole('heading', { name: 'Replica clocks' }).click();
+  await expeditionsPage.getByRole('button', { name: 'Detach session' }).last().click();
+  await expeditionsPage.getByRole('button', { name: 'Detach', exact: true }).click();
+  await expect(expeditionsPage.getByRole('link', { name: 'Clock drift' })).toBeVisible();
+  await expect(expeditionsPage.getByRole('link', { name: 'Replica clocks' })).toBeVisible();
+  await expect(expeditionsPage.getByText('2 sessions')).toHaveCount(0);
+  await expect(expeditionsPage.getByText('Part of Replica clocks?')).toHaveCount(0);
   await expect.poll(async () => (await readCapture('corrections')).sort((a, b) => a.at - b.at).map(({ kind }) => kind))
-    .toEqual(['journal-start', 'thread-detach']);
+    .toEqual(['expeditions-start', 'thread-detach']);
 });
 
 test('marking an expedition as learning generates field notes; marking it not learning clears them', async ({
@@ -156,20 +156,20 @@ test('marking an expedition as learning generates field notes; marking it not le
     pages: [{ canonicalUrl, sourceUrl: canonicalUrl, text: 'Article text', textHash: 'fixture',
       summary: 'Replicas track deletions with tombstones.', takeaways: [], embedding: null, pageKind: 'article', enrichedAt: at }],
   });
-  const journal = await openExtensionPage('journal.html');
+  const expeditionsPage = await openExtensionPage('expeditions.html');
   const markAsLearning = { name: 'Mark as learning', exact: true };
-  await expect(journal.getByRole('article').getByRole('button', markAsLearning)).toBeVisible();
-  await journal.getByRole('button', { name: 'Select', exact: true }).click();
-  await journal.getByRole('checkbox', { name: 'Select Replicated lists' }).check();
-  await journal.getByRole('toolbar', { name: 'Organise selected cards' }).getByRole('button', markAsLearning).click();
-  await expect(journal.getByText('New field notes')).toBeVisible({ timeout: 30_000 });
-  await journal.getByRole('heading', { name: 'Replicated lists' }).click();
-  const finding = journal.getByText(/A tombstone records/);
+  await expect(expeditionsPage.getByRole('article').getByRole('button', markAsLearning)).toBeVisible();
+  await expeditionsPage.getByRole('button', { name: 'Select', exact: true }).click();
+  await expeditionsPage.getByRole('checkbox', { name: 'Select Replicated lists' }).check();
+  await expeditionsPage.getByRole('toolbar', { name: 'Organise selected cards' }).getByRole('button', markAsLearning).click();
+  await expect(expeditionsPage.getByText('New field notes')).toBeVisible({ timeout: 30_000 });
+  await expeditionsPage.getByRole('heading', { name: 'Replicated lists' }).click();
+  const finding = expeditionsPage.getByText(/A tombstone records/);
   await expect(finding).toBeVisible();
-  await journal.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'learning.png') : info.outputPath('learning.png') });
-  await journal.getByRole('button', { name: 'Mark as not learning' }).click();
+  await expeditionsPage.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'learning.png') : info.outputPath('learning.png') });
+  await expeditionsPage.getByRole('button', { name: 'Mark as not learning' }).click();
   await expect(finding).toHaveCount(0);
-  await journal.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expeditionsPage.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(finding).toBeVisible();
 });
 

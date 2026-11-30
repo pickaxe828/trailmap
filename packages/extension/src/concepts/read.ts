@@ -60,7 +60,7 @@ export function readVisibleConcepts(db: TrailmapDb) {
   });
 }
 
-/** Atlas-ready projection. Bridge edges start at a Visit ID, semantic edges at a Concept ID. */
+/** Map-ready projection. Bridge edges start at a Visit ID, semantic edges at a Concept ID. */
 export function readVisibleConceptGraph(db: TrailmapDb) {
   return db.transaction('r', [...visibleConceptTables(db), db.edges], async () => {
     const concepts = await readVisibleConcepts(db);

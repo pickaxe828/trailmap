@@ -126,7 +126,7 @@ test('Wrap up classifies and titles a read Visit without Page text, and handles 
   expect(await db.expeditions.get('expedition:v1')).toMatchObject({ title: 'Bounced fixture', kind: 'unclassified', wrappedUpAt: now });
 });
 
-test('merge suggestions keep only real same-day Expeditions and are stored for the Journal', async () => {
+test('merge suggestions keep only real same-day Expeditions and are stored for the Expeditions', async () => {
   await seed();
   await db.expeditions.put(expedition({ id: 'expedition:other', rootVisitId: 'o', title: 'CRDT basics', startedAt: 500, endedAt: 800 }));
   await db.visits.put(visit('o', 'basics.test', { expeditionId: 'expedition:other', startedAt: 500 }));

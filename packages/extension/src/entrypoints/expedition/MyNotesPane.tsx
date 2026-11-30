@@ -36,7 +36,7 @@ export function MyNotesPane({ expedition }: { expedition: Expedition }) {
       </HStack>
       {draft === undefined ? (
         myNotes ? <FieldNotesMarkdown>{myNotes}</FieldNotesMarkdown> : (
-          <Text type="supporting">No notes yet. What you write here helps build your concepts, Atlas and threads. The generated field notes below never replace it.</Text>
+          <Text type="supporting">No notes yet. What you write here helps build your concept map and threads. The generated field notes below never replace it.</Text>
         )
       ) : (
         <>

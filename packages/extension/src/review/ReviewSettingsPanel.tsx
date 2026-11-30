@@ -20,7 +20,7 @@ export function ReviewSettingsPanel() {
     <VStack as="section" id="review" gap={3}>
       <Heading level={2}>Concept review</Heading>
       <Text as="p" type="supporting">
-        Review brings back the concepts you learned, and any you star on the Atlas, on a spaced-repetition schedule (FSRS) that is kept
+        Review brings back the concepts you learned, and any you star on the concept map, on a spaced-repetition schedule (FSRS) that is kept
         only on this computer. A card shows the concept’s name; its answer is the stored gloss and one snippet from your own pages or
         notes. Nothing is sent anywhere. Concepts you hid with “I didn’t learn this” never get a card, and Forget removes the cards of
         what it forgets.

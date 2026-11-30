@@ -3,7 +3,7 @@ import { Table } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { TrailmapDb } from '../../db/db';
-import { useJournalData } from '../../journal/data';
+import { useLiveData } from '../../expeditions/data';
 import { THREAD_BANDS } from '../../threads/match';
 import { readThreadMatchRuns, THREAD_MATCH_REASONS } from '../../threads/runs';
 
@@ -24,7 +24,7 @@ const readRuns = (db: TrailmapDb) => readThreadMatchRuns(db);
 
 /** Settings → Diagnostics: why each recent `thread_match` did or did not suggest a thread. Titles only; never page text. */
 export function ThreadMatching() {
-  const result = useJournalData(readRuns);
+  const result = useLiveData(readRuns);
   const { suggest, autoJoin } = THREAD_BANDS;
   return (
     <VStack as="section" aria-labelledby="thread-matching" gap={3}>

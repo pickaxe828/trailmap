@@ -104,7 +104,7 @@ export function createCorrections({ db, now, newId }: CorrectionsOptions) {
       await writeNote(nodeId, before, stop?.expeditionId ?? (stop ? null : nodeId));
       const id = newId();
       await db.corrections.update(entry.id, { before: null, after: null });
-      await db.corrections.add({ id, at, kind: 'journal-undo', targetIds: entry.targetIds, before: entry.id, after: null });
+      await db.corrections.add({ id, at, kind: 'expeditions-undo', targetIds: entry.targetIds, before: entry.id, after: null });
       return id;
     },
 

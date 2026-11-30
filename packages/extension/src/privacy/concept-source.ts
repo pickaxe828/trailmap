@@ -9,7 +9,7 @@ export const conceptSourceTables = (db: TrailmapDb) => [db.conceptEvidence, db.e
 
 type Anchor = { kind: 'expedition'; expedition: Expedition } | { kind: 'visit'; visit: Visit };
 
-/** Use a current Concept projection (e.g. Atlas) from the same transaction. One blocked evidence row hides the whole Concept. */
+/** Use a current Concept projection (e.g. the concept map) from the same transaction. One blocked evidence row hides the whole Concept. */
 export async function readConceptSources(db: TrailmapDb, { id, name, gloss }: Pick<Concept, 'id' | 'name' | 'gloss'>, settings: RecordingSettings) {
   const rows = await db.conceptEvidence.where('conceptId').equals(id).toArray();
   if (settings.paused) return;

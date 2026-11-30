@@ -5,7 +5,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { expeditionHref, formatExpeditionDate } from '../../journal/links';
+import { expeditionHref, formatExpeditionDate } from '../../expeditions/links';
 import type { Recurrence, ThreadReview } from '../../threads/read';
 import { TrailGraphView } from '../../trail/TrailGraphView';
 

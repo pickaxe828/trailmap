@@ -7,8 +7,8 @@ import { useCallback } from 'react';
 import { correct } from '../../corrections/client';
 import { MY_NOTES_LIMIT, PAGE_NOTE_LIMIT } from '../../corrections/messages';
 import type { TrailmapDb } from '../../db/db';
-import { useJournalData } from '../../journal/data';
-import { expeditionHref } from '../../journal/links';
+import { useLiveData } from '../../expeditions/data';
+import { expeditionHref } from '../../expeditions/links';
 import { siteKey } from '../../privacy/policy';
 import { NoteEditor } from './NoteEditor';
 import { PageNotes } from './PageNotes';
@@ -26,7 +26,7 @@ async function readCurrentPage(db: TrailmapDb, visitId: string) {
 
 export function ThisPage({ visitId, aiModeWaiting }: { visitId: string | null; aiModeWaiting: boolean }) {
   const read = useCallback((db: TrailmapDb) => visitId ? readCurrentPage(db, visitId) : Promise.resolve(undefined), [visitId]);
-  const current = useJournalData(read)?.data;
+  const current = useLiveData(read)?.data;
   return (
     <VStack as="section" aria-label="This page" gap={2}>
       <Heading level={2}>This page</Heading>

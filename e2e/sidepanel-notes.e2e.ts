@@ -55,9 +55,9 @@ test('page notes follow the active Visit, share one undo per edit, and can be fo
   await expect.poll(async () => (await readCapture('expeditions')).map(({ myNotes }) => myNotes)).toContain('Compare deletion strategies across replicated lists.');
   await myNotesToggle.evaluate((button: HTMLButtonElement) => button.click());
 
-  const journal = await openExtensionPage('journal.html');
-  await journal.getByRole('button', { name: 'Recent changes (2)' }).click();
-  const undo = journal.getByRole('button', { name: 'Undo: Edited page note' });
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expeditionsPage.getByRole('button', { name: 'Recent changes (2)' }).click();
+  const undo = expeditionsPage.getByRole('button', { name: 'Undo: Edited page note' });
   await expect(undo).toHaveCount(2);
   await undo.first().click();
   await expect(undo).toHaveCount(1);

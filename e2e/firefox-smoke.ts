@@ -213,11 +213,11 @@ try {
       tx.oncomplete = () => { db.close(); done(true); };
     };
   `);
-  await openExtensionPage('journal.html');
-  await until('IPA title in the Journal', () => execute<string>('return document.body.innerText'),
+  await openExtensionPage('expeditions.html');
+  await until('IPA title on the Expeditions page', () => execute<string>('return document.body.innerText'),
     (body) => body.includes('ˤ: the pharyngealization mark in IPA'));
-  await screenshot('firefox-journal-ipa.png');
-  console.log('The Journal shows an IPA symbol title in Gecko.');
+  await screenshot('firefox-expeditions-ipa.png');
+  console.log('The Expeditions shows an IPA symbol title in Gecko.');
 
   // A PDF in Gecko's own viewer: the text comes from the background page's re-fetch, parsed by the bundled pdf.js.
   const paper = `${fixtureOrigin}/pdf/paper.pdf`;

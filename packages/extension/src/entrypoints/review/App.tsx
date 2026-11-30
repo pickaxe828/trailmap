@@ -13,7 +13,7 @@ import { requestReviewQuestions } from '../../review/messages';
 import { REVIEW_RATINGS, type ReviewRating } from '../../review/scheduler';
 import { modelQuestionsEnabled, reviewEnabled } from '../../review/settings';
 import { useReviewSettings } from '../../review/useReviewSettings';
-import { expeditionHref } from '../../journal/links';
+import { expeditionHref } from '../../expeditions/links';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { webUrl } from '../../ui/web-url';
 
@@ -103,8 +103,8 @@ function ReviewSession({ initial, modelQuestions }: { initial: ReviewQueue; mode
     return (
       <EmptyState title={graded ? 'All done for now' : 'Nothing is due'}
         description={nextDue ? `Your next review is ${dateTime.format(nextDue)}.`
-          : 'Concepts you learn, or star on the Atlas, show up here to be reviewed.'}
-        actions={<Button href="/atlas.html" variant="secondary" size="sm" label="Open the Atlas" />} />
+          : 'Concepts you learn, or star on the concept map, show up here to be reviewed.'}
+        actions={<Button href="/concepts.html" variant="secondary" size="sm" label="Open Concepts" />} />
     );
   }
   const due = queue.filter(({ isNew }) => !isNew).length;

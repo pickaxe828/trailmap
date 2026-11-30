@@ -1,7 +1,7 @@
 import type { Visit } from '@trailmap/shared';
 import { conceptNameKey, type ConceptEvidence } from './evidence';
 
-/** PLAN §4.5: how much of a concept the user took in. Only `learned` and `studied` put a concept on the Atlas. */
+/** PLAN §4.5: how much of a concept the user took in. Only `learned` and `studied` put a concept on the concept map. */
 export type EvidenceStrength = 'learned' | 'studied' | 'seen';
 
 type StrengthRow = Pick<ConceptEvidence, 'role' | 'salience' | 'name' | 'visitId' | 'canonicalUrl' | 'expeditionId'>;

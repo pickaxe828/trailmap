@@ -13,7 +13,7 @@ export type AskReply =
   | { status: 'nothing' }
   | { status: 'error'; code: string; message: string };
 
-export async function askJournal(question: string): Promise<AskReply> {
+export async function askFromTrails(question: string): Promise<AskReply> {
   const reply: AskReply | undefined = await chrome.runtime.sendMessage({ type: ASK_MESSAGE, question } satisfies z.input<typeof AskRequest>);
   return reply ?? { status: 'error', code: 'internal', message: 'Trailmap could not answer that.' };
 }
