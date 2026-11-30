@@ -64,7 +64,7 @@ test('the Expeditions page groups Expeditions and Threads into newest-first date
   await expect(olderNonLearning).toBeVisible();
   await expeditionsPage.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await olderNonLearning.scrollIntoViewIfNeeded();
-  await shot('date-sections-other-browsing.png');
+  await shot('date-sections-non-learning.png');
 });
 
 test('the Expeditions page opens from the side panel and shows the newest Expeditions first, with Non-learning collapsed', async ({ context, openExtensionPage }, info) => {
@@ -107,7 +107,7 @@ test('dismissing a merge suggestion across date sections removes it from both ca
 });
 
 for (const width of [1280, 360]) {
-  test(`Expeditions cards share one bottom edge and suggestion rows stay readable at ${width}px`, async ({ openExtensionPage }, info) => {
+  test(`Expeditions page cards share one bottom edge and suggestion rows stay readable at ${width}px`, async ({ openExtensionPage }, info) => {
     const long = 'Epaxial musculature of the lumbar spine and how it stabilises the human back';
     const setup = await openExtensionPage('sidepanel.html');
     await seed(setup, { expeditions: [
@@ -220,7 +220,7 @@ test('Expeditions hover and keyboard focus highlight one surface per card', asyn
   await expect(expeditionsPage).toHaveURL(/expedition\.html\?id=solar$/);
 });
 
-test('an unclassified Expeditions card has one Mark as learning action and activating it does not open the Expedition', async ({ openExtensionPage }) => {
+test('an unclassified Expedition card has one Mark as learning action and activating it does not open the Expedition', async ({ openExtensionPage }) => {
   const setup = await openExtensionPage('sidepanel.html');
   await seedCapture(setup, { expeditions: [expedition('cells', 'Photovoltaic cells', start, { kind: 'unclassified' })] });
   const expeditionsPage = await openExtensionPage('expeditions.html');
