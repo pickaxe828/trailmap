@@ -35,13 +35,6 @@ test('the live trail marks the current page, and split, rename, star and forget 
   await expect(articleRow.getByText('Key page')).toBeVisible();
   await expect.poll(async () => (await readCapture('visits')).find(({ url }) => url === articleUrl)?.starred).toBe(true);
 
-  // Add a note.
-  await articleRow.getByRole('button', { name: /Actions for/ }).click();
-  await panel.getByRole('menuitem', { name: 'Add note' }).click();
-  await panel.getByRole('dialog').getByRole('textbox', { name: 'Note', exact: true }).fill('check the delete semantics');
-  await panel.getByRole('button', { name: 'Save note' }).click();
-  await expect(articleRow.getByText('Note: check the delete semantics')).toBeVisible();
-
   // Split the expedition at the article.
   await articleRow.getByRole('button', { name: /Actions for/ }).click();
   await panel.getByRole('menuitem', { name: 'Split expedition here' }).click();
@@ -61,17 +54,16 @@ test('the live trail marks the current page, and split, rename, star and forget 
   await expect.poll(async () => (await readCapture('expeditions')).find((e) => e.title === 'Replication reading')?.userEdited).toBe(true);
   await panel.screenshot({ path: shotPath('after-split-and-rename.png', testInfo.outputPath('after-split-and-rename.png')) });
   const log = await readCapture('corrections');
-  expect([...log].sort((a, b) => a.at - b.at).map(({ kind }) => kind)).toEqual(['star', 'note', 'split', 'rename']);
+  expect([...log].sort((a, b) => a.at - b.at).map(({ kind }) => kind)).toEqual(['star', 'split', 'rename']);
 
-  // Forget the page: gone from the tree and from IndexedDB, including notes and the log entries about it.
+  // Forget the page: gone from the tree and from IndexedDB, including the log entries about it.
   const renamed = panel.getByRole('tree', { name: 'Replication reading' });
   await renamed.getByRole('button', { name: /Actions for/ }).first().click();
   await panel.getByRole('menuitem', { name: 'Forget page' }).click();
+  await expect(panel.getByRole('alertdialog')).toContainText('Your My notes for this Expedition are kept.');
   await panel.getByRole('alertdialog').getByRole('button', { name: 'Forget page' }).click();
   await expect(panel.getByText('Trail article')).toHaveCount(0);
   await expect.poll(async () => (await readCapture('visits')).some(({ url }) => url === articleUrl)).toBe(false);
-  expect(await readCapture('notes')).toEqual([]);
-  expect(JSON.stringify(await readCapture('corrections'))).not.toContain('check the delete semantics');
   expect((await readCapture('pages')).some(({ canonicalUrl }) => canonicalUrl === articleUrl)).toBe(false);
 });
 

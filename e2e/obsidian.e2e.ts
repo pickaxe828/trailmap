@@ -115,12 +115,18 @@ test.describe('with the installed companion and a mock model', () => {
     await expect(settings.getByText('Obsidian sync is up to date.')).toBeVisible();
     await settings.screenshot({ path: join(process.env.PROOF_DIR ?? info.outputDir, 'sync-settings.png') });
 
-    // Forgot the only evidence for both notes. The reconciler prunes its copies, not unrelated files.
+    // Forgetting the only page removes the Concept's note; the Expedition keeps My notes, so its note stays.
     const unrelated = join(vault, 'Personal.md');
     await writeFile(unrelated, '# Personal note');
     await panel.getByRole('tree').getByRole('button', { name: /^Actions for/ }).click();
     await panel.getByRole('menuitem', { name: 'Forget page' }).click();
     await panel.getByRole('alertdialog').getByRole('button', { name: 'Forget page' }).click();
+    await expect.poll(() => readdir(vault)).toEqual(['Personal.md', originalPath]);
+    expect(await readFile(join(vault, originalPath), 'utf8')).toContain('Keep this observation.');
+    // Forgetting the Expedition removes the rest. The reconciler prunes its copies, not unrelated files.
+    expect(await panel.evaluate(async (expeditionId) => chrome.runtime.sendMessage({
+      type: 'trailmap.correction', action: 'forget-expedition', expeditionId,
+    }), expedition!.id)).toBe(true);
     await expect.poll(() => readdir(vault)).toEqual(['Personal.md']);
     expect(await readFile(unrelated, 'utf8')).toBe('# Personal note');
   });

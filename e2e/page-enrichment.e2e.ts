@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DB_NAME } from '../packages/extension/src/db/db';
+import { DB_NAME } from '../packages/extension/src/db/name';
 import { expect } from './fixtures';
 import { signInToMockChatGpt, test } from './model-fixtures';
 

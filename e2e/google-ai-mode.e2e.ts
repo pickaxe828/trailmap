@@ -49,8 +49,7 @@ modelTest('AI Mode shows the same My notes editor after a conversation is captur
   const text = '**Rayleigh scattering**\n\nFind a source that explains the wavelength dependence.';
   await note.fill(text);
   await expect(thisPage.getByRole('status')).toHaveText('Saved');
-  const ai = (await readCapture('visits')).find(({ aiConversation }) => aiConversation);
-  expect(await readCapture('notes')).toMatchObject([{ nodeId: ai?.id, text }]);
+  await expect.poll(async () => (await readCapture('expeditions')).map(({ myNotes }) => myNotes)).toContain(text);
   await expect(thisPage.getByRole('button', { name: 'Page summary' })).toHaveAttribute('aria-expanded', 'false');
   const dir = process.env.NOTES_PROOF_DIR;
   if (dir) for (const colorScheme of ['light', 'dark'] as const) {

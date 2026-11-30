@@ -19,11 +19,11 @@ import type { ConceptEvidence } from '../packages/extension/src/concepts/evidenc
 import type { SentToModel } from '../packages/extension/src/db/db';
 import type { Job, ModelHealth } from '../packages/extension/src/jobs/types';
 import type { ReviewCard, ReviewLog } from '../packages/extension/src/review/types';
-import type { Concept, Edge, Expedition, Highlight, Note, Page as CapturedPage, Query, Thread, Visit } from '../packages/shared/src/domain';
+import type { Concept, Edge, Expedition, Highlight, Page as CapturedPage, Query, Thread, Visit } from '../packages/shared/src/domain';
 import { COMPANION_BIN, EXTENSION_DIR, FIXTURE_PORT } from './constants';
 
 type CaptureTables = {
-  visits: Visit; pages: CapturedPage; queries: Query; highlights: Highlight; expeditions: Expedition; notes: Note;
+  visits: Visit; pages: CapturedPage; queries: Query; highlights: Highlight; expeditions: Expedition;
   concepts: Concept; edges: Edge; threads: Thread; conceptEvidence: ConceptEvidence; sentToModel: SentToModel; jobs: Job;
   modelHealth: ModelHealth; reviewCards: ReviewCard; reviewLogs: ReviewLog;
   corrections: { id: string; at: number; kind: string; targetIds: string[]; before: unknown; after: unknown };
