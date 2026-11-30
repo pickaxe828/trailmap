@@ -143,7 +143,7 @@ test('a read that finishes after the user paused, skipped the site, left or forg
     ['skipped', () => recorder.changeRecordingPolicy(async () => { settings = { paused: false, skippedHosts: ['papers.test'] }; })],
     ['navigated', () => browser.commit(TAB, 'https://learn.test/other', { documentId: 'doc-2' })],
     ['closed', () => browser.closeTab(TAB)],
-    ['forgotten', async () => forgetCascade(db, { kind: 'forget-page', visitIds: [(await visit()).id], now: clock.now, newId: () => `f${++n}` })],
+    ['forgotten', async () => forgetCascade(db, { kind: 'forget-visits', visitIds: [(await visit()).id] }, { now: clock.now, newId: () => `f${++n}` })],
   ];
   for (const [label, act] of scenarios) {
     const pending = Promise.withResolvers<PdfText | null>();
@@ -157,7 +157,7 @@ test('a read that finishes after the user paused, skipped the site, left or forg
     await settled();
     expect({ label, pages: await db.pages.count(), jobs: await db.jobs.count() }).toEqual({ label, pages: 0, jobs: 0 });
     expect(await everything()).not.toContain('memtable');
-    await forgetCascade(db, { kind: 'forget-page', visitIds: (await db.visits.toArray()).map(({ id }) => id), now: clock.now, newId: () => `g${++n}` });
+    await forgetCascade(db, { kind: 'forget-visits', visitIds: (await db.visits.toArray()).map(({ id }) => id) }, { now: clock.now, newId: () => `g${++n}` });
   }
 });
 
@@ -188,7 +188,7 @@ test('forgetting the Visit removes the PDF text from every table', async () => {
   await open();
   await settled();
   expect(await everything()).toContain('memtable');
-  await forgetCascade(db, { kind: 'forget-page', visitIds: [(await visit()).id], now: clock.now, newId: () => `f${++n}` });
+  await forgetCascade(db, { kind: 'forget-visits', visitIds: [(await visit()).id] }, { now: clock.now, newId: () => `f${++n}` });
   expect(await everything()).not.toContain('memtable');
   expect(await db.visits.count()).toBe(0);
   expect(await db.pages.count()).toBe(0);

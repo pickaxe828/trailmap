@@ -22,7 +22,7 @@ test('each digest is exported as a note linking to its Expedition and Thread not
     expect(note.markdown).toContain(`[[${(await notePath('expedition', 'e')).replace('.md', '')}|Replicas]] — Central.`);
     expect(note.markdown).toContain(`[[${(await notePath('thread', 't')).replace('.md', '')}|Replication]] — Moved.`);
     expect(note.markdown).toContain('Check the proof');
-    await forgetCascade(db, { kind: 'forget-expedition', visitIds: ['v'], expeditionIds: ['e'], now: () => 99, newId: () => crypto.randomUUID(), quiet: true });
+    await forgetCascade(db, { kind: 'forget-expedition', expeditionId: 'e' }, { now: () => 99, newId: () => crypto.randomUUID() });
     expect((await readMarkdownNotes(db)).some(({ path }) => path.startsWith('trailmap-digest-'))).toBe(false);
   } finally { await db.delete(); }
 });

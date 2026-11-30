@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Page, Visit } from '@trailmap/shared';
-import { chatConversationUrl } from '../capture/chat-sites';
+import { createCorrections } from '../corrections/corrections';
+import { forgetCascade } from '../corrections/forget';
 import { openTrailmapDb } from '../db/db';
-import { createCorrections } from './corrections';
-import { forgetCascade } from './forget';
+import { chatConversationUrl } from './chat-sites';
 
 let db: ReturnType<typeof openTrailmapDb>;
 let ids: number;
 beforeEach(() => { db = openTrailmapDb(crypto.randomUUID()); ids = 0; });
 afterEach(() => db.delete());
-const forget = (input: Partial<Parameters<typeof forgetCascade>[1]> & Pick<Parameters<typeof forgetCascade>[1], 'kind'>) =>
-  forgetCascade(db, { now: () => 5_000, newId: () => `id-${++ids}`, quiet: true, ...input });
+const forget = (intent: Parameters<typeof forgetCascade>[1]) =>
+  forgetCascade(db, intent, { now: () => 5_000, newId: () => `id-${++ids}` });
 
 const SECRET = 'private-chat-question-zebra';
 const url = chatConversationUrl('chatgpt', 'c1');
@@ -37,9 +37,9 @@ const everything = async () => JSON.stringify(await Promise.all(db.tables.map((t
 
 test('the startup deny-list purge removes captured chat conversations unless their site is still opted in', async () => {
   await seedConversation(url, 'v1');
-  await forget({ kind: 'forget-site', denied: true, chatCapture: { chatgpt: true } });
+  await forget({ kind: 'purge-denied', policy: { chatCapture: { chatgpt: true } } });
   expect(await db.visits.count()).toBe(1);
-  await forget({ kind: 'forget-site', denied: true, chatCapture: { claude: true } });
+  await forget({ kind: 'purge-denied', policy: { chatCapture: { claude: true } } });
   expect(await db.visits.count()).toBe(0);
   expect(await everything()).not.toContain(SECRET);
 });
@@ -47,7 +47,7 @@ test('the startup deny-list purge removes captured chat conversations unless the
 test('with no opt-in information the purge fails closed and removes every captured conversation', async () => {
   await seedConversation(url, 'v1');
   await seedConversation(claudeUrl, 'v2');
-  await forget({ kind: 'forget-site', denied: true });
+  await forget({ kind: 'purge-denied', policy: {} });
   expect(await db.visits.count()).toBe(0);
   expect(await everything()).not.toContain(SECRET);
 });
@@ -55,7 +55,8 @@ test('with no opt-in information the purge fails closed and removes every captur
 test('turning one site off removes only that site while the other keeps its conversations', async () => {
   await seedConversation(url, 'v1');
   await seedConversation(claudeUrl, 'v2');
-  await forget({ kind: 'forget-site', denied: true, chatCapture: { claude: true } });
+  await forget({ kind: 'chat-opt-out', policy: { chatCapture: { claude: true } } });
+  expect(await db.corrections.count()).toBe(0);
   expect((await db.visits.toArray()).map(({ id }) => id)).toEqual(['v2']);
   expect((await db.pages.toArray()).map(({ canonicalUrl }) => canonicalUrl)).toEqual([claudeUrl]);
 });

@@ -78,10 +78,14 @@ export function chatCaptureAllowed(url: string | undefined, settings: RecordingS
     !skippedByUser(parsed.hostname.toLowerCase(), settings);
 }
 
-/** Captured conversations survive a deny-list purge only while their site stays opted in and unskipped. */
-export function chatConversationRetained(url: string | undefined, settings: RecordingSettings | undefined): boolean {
+/** Opt-in is independent of pause and skips; Forget applies site skips as their own intent. */
+export function chatConversationOptedIn(url: string | undefined, settings: Pick<RecordingSettings, 'chatCapture'>): boolean {
   const site = chatConversationSite(url);
-  return !!settings && !!site && chatCaptureEnabled(settings, site) && !skippedByUser(siteKey(url)!, settings);
+  return !!site && chatCaptureEnabled(settings, site);
+}
+
+function chatConversationRetained(url: string | undefined, settings: RecordingSettings): boolean {
+  return chatConversationOptedIn(url, settings) && !skippedByUser(siteKey(url)!, settings);
 }
 
 export function recordingState(url: string | undefined, settings: RecordingSettings): RecordingState {
