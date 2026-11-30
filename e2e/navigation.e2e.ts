@@ -59,21 +59,17 @@ test('form submissions, back navigation and pushState are recorded with the righ
     .toBe(1);
 });
 
-test('the side panel lists today\'s Visits indented under their parents and updates live', async ({ context, fixtureUrl, openExtensionPage, readVisits }) => {
+test('the side panel nests today\'s Visits under their parents and updates live', async ({ context, fixtureUrl, openExtensionPage }) => {
   const panel = await openExtensionPage('sidepanel.html');
   await expect(panel.getByText('Your trail will appear here as you browse.')).toBeVisible();
 
   const page = await openStart(context, fixtureUrl);
-  await expect(panel.locator('.astryx-tree-list-item-label', { hasText: 'Trail start' })).toBeVisible();
+  const start = panel.getByRole('treeitem', { name: /^Trail start\b/ });
+  await expect(start).toHaveAttribute('aria-level', '1');
 
   await page.locator('#same-tab').click();
-  await visitFor(readVisits, fixtureUrl(FAKE_HOSTS.learn, '/trail/article.html'));
-
-  const start = panel.locator('.astryx-tree-list-item', { hasText: 'Trail start' });
-  const article = panel.locator('.astryx-tree-list-item', { hasText: 'Trail article' });
-  await expect(article).toBeVisible();
-  const [startBox, articleBox] = [await start.locator('.astryx-tree-list-item-label').boundingBox(), await article.locator('.astryx-tree-list-item-label').boundingBox()];
-  expect(articleBox!.x).toBeGreaterThan(startBox!.x);
+  const article = start.getByRole('treeitem', { name: /^Trail article\b/ });
+  await expect(article).toHaveAttribute('aria-level', '2');
 });
 
 test.describe('controlled capture clock', () => {

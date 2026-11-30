@@ -81,24 +81,26 @@ async function contrast(locator: Locator, minimum: number, foreground: 'color' |
 }
 
 async function textDoesNotOverlap(title: Locator, action?: Locator) {
-  await expect(title).toBeVisible();
-  const textBounds = await title.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const text = document.createRange();
-    text.selectNodeContents(element);
-    const ink = text.getBoundingClientRect();
-    const clamped = getComputedStyle(element).webkitLineClamp === '2';
-    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom,
-      fits: clamped || ink.right <= box.right + 1, viewport: document.documentElement.clientWidth };
-  });
-  expect(textBounds.left).toBeGreaterThanOrEqual(0);
-  expect(textBounds.right).toBeLessThanOrEqual(textBounds.viewport + 1);
-  expect(textBounds.fits).toBe(true);
-  if (!action) return;
-  await expect(action).toBeVisible();
-  const button = (await action.boundingBox())!;
-  expect(button.x + button.width).toBeLessThanOrEqual(textBounds.viewport + 1);
-  expect(textBounds.right <= button.x + 1 || textBounds.bottom <= button.y + 1).toBe(true);
+  await expect(async () => {
+    const textBounds = await title.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const ink = text.getBoundingClientRect();
+      const clamped = getComputedStyle(element).webkitLineClamp === '2';
+      return { left: box.left, right: box.right, width: box.width, bottom: box.bottom,
+        fits: clamped || ink.right <= box.right + 1, viewport: document.documentElement.clientWidth };
+    });
+    expect(textBounds.width, 'title layout').toBeGreaterThan(0);
+    expect(textBounds.left).toBeGreaterThanOrEqual(0);
+    expect(textBounds.right).toBeLessThanOrEqual(textBounds.viewport + 1);
+    expect(textBounds.fits).toBe(true);
+    if (!action) return;
+    const button = await action.boundingBox();
+    expect(button, 'action layout').not.toBeNull();
+    expect(button!.x + button!.width).toBeLessThanOrEqual(textBounds.viewport + 1);
+    expect(textBounds.right <= button!.x + 1 || textBounds.bottom <= button!.y + 1).toBe(true);
+  }).toPass();
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {

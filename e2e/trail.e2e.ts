@@ -41,10 +41,15 @@ test('the side panel opens today’s layered trail with a Query and new-tab line
   await expect(trail.locator(edgeFrom(visitId(startUrl), visitId(articleUrl)))).toBeAttached();
   await expect(trail.locator(edgeFrom(visitId(startUrl), visitId(branchUrl)))).toBeAttached();
 
-  const [startBox, articleBox, otherBox] = await Promise.all([start.boundingBox(), article.boundingBox(), other.boundingBox()]);
-  expect(articleBox!.x).toBeGreaterThan(startBox!.x + startBox!.width);
-  expect(otherBox!.x).toBeGreaterThan(startBox!.x + startBox!.width);
-  expect(Math.max(articleBox!.y, otherBox!.y)).toBeGreaterThan(Math.min(articleBox!.y + articleBox!.height, otherBox!.y + otherBox!.height));
+  await expect(async () => {
+    const [startBox, articleBox, otherBox] = await Promise.all([start.boundingBox(), article.boundingBox(), other.boundingBox()]);
+    expect(startBox, 'start node layout').not.toBeNull();
+    expect(articleBox, 'article node layout').not.toBeNull();
+    expect(otherBox, 'other node layout').not.toBeNull();
+    expect(articleBox!.x).toBeGreaterThan(startBox!.x + startBox!.width);
+    expect(otherBox!.x).toBeGreaterThan(startBox!.x + startBox!.width);
+    expect(Math.max(articleBox!.y, otherBox!.y)).toBeGreaterThan(Math.min(articleBox!.y + articleBox!.height, otherBox!.y + otherBox!.height));
+  }).toPass();
   await expect(start.locator('img')).toHaveJSProperty('complete', true);
   expect(await start.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await trail.screenshot({ path: info.outputPath('today.png') });
