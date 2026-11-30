@@ -23,7 +23,7 @@ const thread: Thread = {
   livingNote: 'Combine divergent operations', centroid: null, conceptIds: [],
 };
 
-test('manual Notes enter Journal search and disappear after their Visit is forgotten', async () => {
+test('manual Notes enter Expeditions search and disappear after their Visit is forgotten', async () => {
   const db = openTrailmapDb(crypto.randomUUID());
   const index = new SearchIndex({ async embed() { return []; } });
   const corrections = createCorrections({ db, now: () => 100, newId: () => crypto.randomUUID() });

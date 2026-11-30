@@ -7,7 +7,7 @@ import { SearchIndex } from './index';
 import { MAX_SEARCH_QUERY, type SearchReply } from './messages';
 import { createOmnibox } from './omnibox';
 
-const JOURNAL_LIMIT = 60;
+const SEARCH_LIMIT = 60;
 const SUGGESTION_LIMIT = 5;
 
 export function startSearch(router: PageRouter, db: TrailmapDb) {
@@ -28,7 +28,7 @@ export function startSearch(router: PageRouter, db: TrailmapDb) {
     ready: prepare,
     async handle({ query, hybrid }): Promise<SearchReply> {
       const text = query.trim();
-      const results = hybrid ? await index.search(text, JOURNAL_LIMIT, 10_000) : index.keyword(text, JOURNAL_LIMIT);
+      const results = hybrid ? await index.search(text, SEARCH_LIMIT, 10_000) : index.keyword(text, SEARCH_LIMIT);
       return { results };
     },
     onError: (): SearchReply => ({ error: true }),

@@ -3,11 +3,11 @@ import type { Page } from '@playwright/test';
 import { expect, seedCapture, test } from './fixtures';
 
 const surfaces = [
-  ['journal', 'journal.html', 'Journal', 'Journal'],
-  ['trail', 'trail.html', 'Trail', 'Trail'],
-  ['atlas', 'atlas.html?concept=tombstone', 'Atlas', 'Atlas'],
-  ['expedition', 'expedition.html?id=deletes', 'Replicated deletes', 'Journal'],
-  ['thread', 'thread.html?id=replication', 'Replication research', 'Journal'],
+  ['expeditions', 'expeditions.html', 'Expeditions', 'Expeditions'],
+  ['visits', 'visits.html', 'Visits', 'Visits'],
+  ['concepts', 'concepts.html?concept=tombstone', 'Concepts', 'Concepts'],
+  ['expedition', 'expedition.html?id=deletes', 'Replicated deletes', 'Expeditions'],
+  ['thread', 'thread.html?id=replication', 'Replication research', 'Expeditions'],
   ['settings', 'settings.html', 'Settings', 'Settings'],
   ['onboarding', 'onboarding.html', 'Welcome to Trailmap', null],
 ] as const;
@@ -59,26 +59,27 @@ test('full-tab pages share the same navigation and computed background in both t
       const background = await main.evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(background, `${name} paints its page background in ${colorScheme}`).not.toBe('rgba(0, 0, 0, 0)');
       expectedBackground ??= background;
-      expect(background, `${name} matches the Journal in ${colorScheme}`).toBe(expectedBackground);
+      expect(background, `${name} matches the Expeditions page in ${colorScheme}`).toBe(expectedBackground);
       const nav = page.getByRole('navigation', { name: 'Trailmap navigation' });
-      await expect(nav.getByRole('link', { name: 'Trailmap', exact: true })).toHaveAttribute('href', /\/journal\.html$/);
-      for (const destination of ['Journal', 'Trail', 'Atlas', 'Settings']) {
+      await expect(nav.getByRole('link', { name: 'Trailmap', exact: true })).toHaveAttribute('href', /\/expeditions\.html$/);
+      await expect(nav.getByRole('link', { name: /^(Visits|Expeditions|Concepts)$/ })).toHaveText(['Visits', 'Expeditions', 'Concepts']);
+      for (const destination of ['Expeditions', 'Visits', 'Concepts', 'Settings']) {
         const link = nav.getByRole('link', { name: destination, exact: true });
         await expect(link).toHaveAttribute('href', new RegExp(`/${destination.toLowerCase()}\\.html$`));
-        if (destination === current) await expect(link).toHaveAttribute('aria-current', destination === 'Journal' && name !== 'journal' ? 'location' : 'page');
+        if (destination === current) await expect(link).toHaveAttribute('aria-current', destination === 'Expeditions' && name !== 'expeditions' ? 'location' : 'page');
         else await expect(link).not.toHaveAttribute('aria-current', /page|location/);
       }
       if (name === 'expedition' || name === 'thread') {
         const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
-        await expect(breadcrumb.getByRole('link', { name: 'Journal' })).toHaveAttribute('href', /\/journal\.html$/);
+        await expect(breadcrumb.getByRole('link', { name: 'Expeditions' })).toHaveAttribute('href', /\/expeditions\.html$/);
         await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(title);
       }
-      if (name === 'atlas') {
+      if (name === 'concepts') {
         await expect(page.locator('canvas.sigma-nodes')).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Tombstone', exact: true })).toBeVisible();
       }
-      if (name === 'expedition' || name === 'trail') await expect(main.locator('.react-flow__node').first()).toBeVisible();
-      if (name === 'journal') await expect(main.getByRole('heading', { name: 'Replication research' })).toBeVisible();
+      if (name === 'expedition' || name === 'visits') await expect(main.locator('.react-flow__node').first()).toBeVisible();
+      if (name === 'expeditions') await expect(main.getByRole('heading', { name: 'Replication research' })).toBeVisible();
       if (name === 'thread') await expect(main.locator('.react-flow__node')).toHaveCount(2);
       if (name === 'expedition' || name === 'thread') {
         const notes = main.getByRole('region', { name: name === 'expedition' ? 'Field notes' : 'Living note' });
@@ -102,41 +103,41 @@ test('full-tab pages share the same navigation and computed background in both t
   await info.attach('computed-page-backgrounds', { body: JSON.stringify({ light: backgrounds[0], dark: backgrounds[1] }), contentType: 'application/json' });
 });
 
-test('Search and Settings work in every top bar; the shortcuts focus Journal search without stealing typed slashes', async ({ openExtensionPage }) => {
+test('Search and Settings work in every top bar; the shortcuts focus search without stealing typed slashes', async ({ openExtensionPage }) => {
   for (const [, path] of surfaces) {
     const page = await openExtensionPage(path);
     const nav = page.getByRole('navigation', { name: 'Trailmap navigation' });
     await nav.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(page).toHaveURL(/\/journal\.html(?:\?|$)/);
-    await expect(page.getByRole('searchbox', { name: 'Search Journal' })).toBeFocused();
-    if (!path.startsWith('journal')) await page.goBack();
+    await expect(page).toHaveURL(/\/expeditions\.html(?:\?|$)/);
+    await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused();
+    if (!path.startsWith('expeditions')) await page.goBack();
     await nav.getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\.html$/);
     await expect(page.getByRole('tab', { name: 'Privacy' })).toBeVisible();
     await page.close();
   }
 
-  const page = await openExtensionPage('atlas.html');
+  const page = await openExtensionPage('concepts.html');
   const nav = page.getByRole('navigation', { name: 'Trailmap navigation' });
   await page.setViewportSize({ width: 360, height: 820 });
   const skip = page.getByRole('link', { name: 'Skip to content' });
   await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
-  for (const name of ['Trailmap', 'Journal', 'Trail', 'Atlas', 'Search', 'Settings']) {
+  for (const name of ['Trailmap', 'Visits', 'Expeditions', 'Concepts', 'Search', 'Settings']) {
     const control = nav.getByRole(name === 'Search' ? 'button' : 'link', { name, exact: true });
     await page.keyboard.press('Tab');
     await expect(control).toBeFocused();
     await expect(control).toBeInViewport({ ratio: 1 });
   }
   await page.keyboard.press('/');
-  const search = page.getByRole('searchbox', { name: 'Search Journal' });
+  const search = page.getByRole('searchbox', { name: 'Search' });
   await expect(search).toBeFocused();
-  await search.pressSequentially('trail/atlas');
-  await expect(search).toHaveValue('trail/atlas');
-  await nav.getByRole('link', { name: 'Trail', exact: true }).focus();
+  await search.pressSequentially('visits/concepts');
+  await expect(search).toHaveValue('visits/concepts');
+  await nav.getByRole('link', { name: 'Visits', exact: true }).focus();
   await page.keyboard.press('Meta+k');
   await expect(search).toBeFocused();
-  await expect(search).toHaveValue('trail/atlas');
+  await expect(search).toHaveValue('visits/concepts');
 });
 
 test('the top bar stays pinned when content scrolls and one attention banner sits below it', async ({ openExtensionPage }) => {
@@ -186,7 +187,7 @@ test('the compact side panel opens the full-tab destinations without replacing t
   const panel = await openExtensionPage('sidepanel.html');
   await panel.setViewportSize({ width: 320, height: 820 });
   const nav = panel.getByRole('banner').getByRole('navigation', { name: 'Trailmap navigation' });
-  for (const [label, path] of [['Trailmap', 'journal'], ['Open Journal', 'journal'], ['Open Trail', 'trail'], ['Open Atlas', 'atlas'], ['Settings', 'settings']]) {
+  for (const [label, path] of [['Trailmap', 'expeditions'], ['Open Visits', 'visits'], ['Open Expeditions', 'expeditions'], ['Open Concepts', 'concepts'], ['Settings', 'settings']]) {
     const link = nav.getByRole('link', { name: label, exact: true });
     if (label !== 'Trailmap') await expect(link.locator('svg')).toBeVisible();
     const [destination] = await Promise.all([context.waitForEvent('page'), link.click()]);

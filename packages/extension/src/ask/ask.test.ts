@@ -106,7 +106,7 @@ test('citations are only the passages that were sent: unknown refs are dropped, 
   expect(await ask(malformed.deps, 'How do tombstones work?')).toMatchObject({ status: 'error', code: 'invalid_output' });
 }));
 
-test('page notes, My notes and concepts are retrieved too, and cite their expedition', () => withDb(async (db) => {
+test('Page summaries, My notes and concepts are retrieved too, and cite their Expedition', () => withDb(async (db) => {
   await seed(db);
   await db.expeditions.update('e1', { fieldNotes: 'Found that quorum reads need overlapping replicas.', notesSource: { visitIds: ['crdt'], canonicalUrls: [CRDT, 'https://learn.test/crdts'] },
     myNotes: 'My hunch: vector clocks beat lamport clocks here.' });

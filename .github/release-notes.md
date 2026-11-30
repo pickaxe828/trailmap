@@ -12,6 +12,8 @@
   - **From this release:** download `trailmap-{{VERSION}}-firefox.xpi`, open `about:addons`, and choose ⚙ → **Install Add-on From File…**. It is signed by Mozilla, appears here a few minutes after the release, and shows as version {{VERSION}}.1. Mozilla accepts each version number once, and the store build uses {{VERSION}}.
   - **For testing:** unzip `trailmap-{{VERSION}}-firefox.zip`, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and pick its `manifest.json`. The browser removes it on restart.
 
+Open Trailmap from the browser toolbar. **Visits** shows one day’s browsing tree, **Expeditions** is home, and **Concepts** opens the concept map.
+
 **2. The companion** (needed for AI notes, Ask and Obsidian sync)
 
 1. Download the archive for your machine: `darwin-arm64` for Apple silicon, `darwin-x64` for Intel Macs, `linux-x64`, or `linux-arm64`.

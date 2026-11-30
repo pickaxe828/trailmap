@@ -9,7 +9,7 @@ const warning = 'AI notes are failing';
 test.describe('failing wrap-up', () => {
   test.use({ companionInstalled: true });
 
-  test('three failures reach Settings, the side panel and Journal; Retry now restores field notes', async ({
+  test('three failures reach Settings, the side panel and Expeditions; Retry now restores field notes', async ({
     context, openExtensionPage, fixtureUrl, readCapture, mockOrigin, companionDataDir,
   }, testInfo) => {
     const settings = await openExtensionPage('settings.html#model-providers');
@@ -19,7 +19,7 @@ test.describe('failing wrap-up', () => {
     expect((await setFailure('on')).ok).toBe(true);
     const panel = await openExtensionPage('sidepanel.html');
     await panel.setViewportSize({ width: 400, height: 820 });
-    const journal = await openExtensionPage('journal.html');
+    const expeditionsPage = await openExtensionPage('expeditions.html');
     const article = await context.newPage();
     await article.goto(fixtureUrl('learn.test', '/content/article.html'));
     await expect.poll(async () => (await readCapture('pages')).some(({ text }) => text.length > 0)).toBe(true);
@@ -39,8 +39,8 @@ test.describe('failing wrap-up', () => {
       }
     }
     await expect(panel.getByText(warning, { exact: true })).toBeVisible();
-    await expect(journal.getByText(warning, { exact: true })).toBeVisible();
-    await expect(journal.getByRole('link', { name: 'Details in Diagnostics' })).toHaveAttribute('href', '/settings.html#diagnostics');
+    await expect(expeditionsPage.getByText(warning, { exact: true })).toBeVisible();
+    await expect(expeditionsPage.getByRole('link', { name: 'Details in Diagnostics' })).toHaveAttribute('href', '/settings.html#diagnostics');
     const lines = await readFile(join(companionDataDir, 'companion.log'), 'utf8');
     expect(lines.match(/llm\.complete failed provider=chatgpt code=usage_unavailable reason=http_status status=503/g)).toHaveLength(3);
     expect(lines).not.toContain('private provider detail');
@@ -58,7 +58,7 @@ test.describe('failing wrap-up', () => {
     await retry.click();
     await expect.poll(async () => (await readCapture('expeditions'))[0]?.fieldNotes).toContain('## Key ideas');
     await expect(panel.getByText(warning, { exact: true })).toHaveCount(0);
-    await expect(journal.getByText(warning, { exact: true })).toHaveCount(0);
+    await expect(expeditionsPage.getByText(warning, { exact: true })).toHaveCount(0);
     await logTab.click();
     const success = settings.getByRole('button', { name: /Expedition wrap-up.*Succeeded/ });
     await success.click();

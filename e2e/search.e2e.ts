@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { expect, seedCapture, test } from './fixtures';
 
-test('Journal search finds a word from a captured Page and groups it with Concepts and notes', async ({
+test('Expeditions search finds a word from a captured Page and groups it with Concepts and notes', async ({
   context, openExtensionPage, fixtureUrl, readCapture,
 }, info) => {
   const url = fixtureUrl('learn.test', '/article.html');
@@ -24,22 +24,22 @@ test('Journal search finds a word from a captured Page and groups it with Concep
     threads: [{ id: 'replication', title: 'Replication research', question: null, livingNote: 'Markers for deleted items preserve causality.',
       status: 'active', lastActiveAt: 2, centroid: null, conceptIds: [concept.id] }],
   });
-  const journal = await openExtensionPage('journal.html');
-  const search = journal.getByRole('searchbox', { name: 'Search Journal' });
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  const search = expeditionsPage.getByRole('searchbox', { name: 'Search' });
   await search.fill('deleted');
-  const pageResult = journal.getByRole('link', { name: /Fixture article/ });
+  const pageResult = expeditionsPage.getByRole('link', { name: /Fixture article/ });
   await expect(pageResult).toHaveAttribute('href', url);
-  await expect(journal.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
-  await expect(journal.getByRole('heading', { name: 'Concepts', exact: true })).toBeVisible();
-  await expect(journal.getByRole('heading', { name: 'Notes', exact: true })).toBeVisible();
-  await expect(journal.getByRole('link', { name: /Testing deletion/ })).toHaveAttribute('href', /expedition.html\?id=notes$/);
-  await expect(journal.getByRole('link', { name: /Replication research/ })).toHaveAttribute('href', /thread.html\?id=replication$/);
-  await expect(journal.getByRole('searchbox')).not.toHaveAttribute('aria-busy', 'true');
-  await journal.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'journal-search.png') : info.outputPath('journal-search.png') });
+  await expect(expeditionsPage.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
+  await expect(expeditionsPage.getByRole('heading', { name: 'Concepts', exact: true })).toBeVisible();
+  await expect(expeditionsPage.getByRole('heading', { name: 'Notes', exact: true })).toBeVisible();
+  await expect(expeditionsPage.getByRole('link', { name: /Testing deletion/ })).toHaveAttribute('href', /expedition.html\?id=notes$/);
+  await expect(expeditionsPage.getByRole('link', { name: /Replication research/ })).toHaveAttribute('href', /thread.html\?id=replication$/);
+  await expect(expeditionsPage.getByRole('searchbox')).not.toHaveAttribute('aria-busy', 'true');
+  await expeditionsPage.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, 'expeditions-search.png') : info.outputPath('expeditions-search.png') });
 
-  const [opened] = await Promise.all([context.waitForEvent('page'), journal.getByText('Fixture article', { exact: true }).click()]);
+  const [opened] = await Promise.all([context.waitForEvent('page'), expeditionsPage.getByText('Fixture article', { exact: true }).click()]);
   await expect(opened).toHaveURL(url);
-  await journal.getByText('Deletion marker', { exact: true }).click();
-  await expect(journal.getByRole('complementary', { name: 'Concept details' }).getByRole('heading', { name: 'Deletion marker' })).toBeVisible();
-  expect(await journal.evaluate(() => chrome.runtime.getManifest().omnibox?.keyword)).toBe('tm');
+  await expeditionsPage.getByText('Deletion marker', { exact: true }).click();
+  await expect(expeditionsPage.getByRole('complementary', { name: 'Concept details' }).getByRole('heading', { name: 'Deletion marker' })).toBeVisible();
+  expect(await expeditionsPage.evaluate(() => chrome.runtime.getManifest().omnibox?.keyword)).toBe('tm');
 });

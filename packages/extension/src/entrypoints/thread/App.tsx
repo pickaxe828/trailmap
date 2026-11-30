@@ -7,11 +7,11 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { Thread } from '@trailmap/shared';
 import { useCallback, useState } from 'react';
 import type { TrailmapDb } from '../../db/db';
-import { useJournalData } from '../../journal/data';
-import { formatExpeditionDate, threadHref } from '../../journal/links';
+import { useLiveData } from '../../expeditions/data';
+import { formatExpeditionDate, threadHref } from '../../expeditions/links';
 import { correctThread } from '../../threads/messages';
 import { readThread } from '../../threads/read';
-import { JOURNAL_PATH } from '../../ui/TrailmapNavigation';
+import { EXPEDITIONS_PATH } from '../../ui/TrailmapNavigation';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { FieldNotesMarkdown } from '../../wrapup/FieldNotesMarkdown';
 import { SessionTimeline } from './SessionTimeline';
@@ -30,7 +30,7 @@ function LivingNote({ thread }: { thread: Thread }) {
 export function App() {
   const id = new URLSearchParams(window.location.search).get('id');
   const read = useCallback((db: TrailmapDb) => id ? readThread(db, id) : Promise.resolve(null), [id]);
-  const result = useJournalData(read);
+  const result = useLiveData(read);
   const review = result?.data;
   const thread = review?.thread;
   const [action, setAction] = useState<ThreadDialogAction>();
@@ -45,7 +45,7 @@ export function App() {
     setMarking(false);
   }
   return (
-    <TrailmapShell journalDetail title={thread?.title ?? 'Thread'}
+    <TrailmapShell expeditionsDetail title={thread?.title ?? 'Thread'}
       description={thread?.question && thread.question !== thread.title
         ? thread.question : 'Follow related expeditions and their living note.'}
       actions={review && <HStack gap={2} wrap="wrap">
@@ -76,7 +76,7 @@ export function App() {
       {review && action && <ThreadDialog action={action} review={review} onClose={() => setAction(undefined)}
         onApplied={(destination) => {
           setAction(undefined);
-          if (destination !== id) window.location.assign(destination ? threadHref(destination) : JOURNAL_PATH);
+          if (destination !== id) window.location.assign(destination ? threadHref(destination) : EXPEDITIONS_PATH);
         }} />}
     </TrailmapShell>
   );

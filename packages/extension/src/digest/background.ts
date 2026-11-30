@@ -15,7 +15,7 @@ const ledger: DigestLedger = {
   write: (key) => chrome.storage.local.set({ [LEDGER_KEY]: key }),
 };
 
-/** Every Monday (local time) the previous week's digest is queued; the Journal can also ask for the last 7 days. */
+/** Queues last week’s digest every Monday (local time). Expeditions can also request a digest for the last 7 days. */
 export function startDigests(router: PageRouter, db: TrailmapDb, ready: Promise<unknown>, getSettings: () => RecordingSettings) {
   const clock: DigestClock = { now: Date.now, zone: localTimeZone };
   startDigestSchedule(db, ready, ledger, clock, chrome.alarms);

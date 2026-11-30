@@ -256,6 +256,35 @@ export function openTrailmapDb(name: string = DB_NAME): TrailmapDb {
     });
     if (successes || failures) await addAiModeOutcomes(db, successes, failures);
   });
+  db.version(16).stores({}).upgrade(async (tx) => {
+    await tx.table<Expedition>('expeditions').where('kind').equals('errand').modify({ kind: 'non_learning' });
+    await tx.table<CorrectionLogEntry>('corrections').filter(({ kind }) => kind.startsWith('journal-')).modify((entry) => {
+      const previousKind = entry.kind;
+      entry.kind = `expeditions-${previousKind.slice('journal-'.length)}`;
+      if (previousKind === 'journal-undo') return; // Its before payload is a correction ID, not a snapshot.
+
+      const before = entry.before as { toKind?: string; snapshot?: { expeditions?: { kind: string }[] } } | null;
+      if (before?.toKind === 'errand') before.toKind = 'non_learning';
+      for (const expedition of before?.snapshot?.expeditions ?? []) {
+        if (expedition.kind === 'errand') expedition.kind = 'non_learning';
+      }
+
+      // Undo compares this serialized structure to the current one byte for byte. Only change
+      // the kind slot in its Expedition tuples, not user text or IDs that match the old value.
+      if (typeof entry.after !== 'string') return;
+      let structure: unknown;
+      try { structure = JSON.parse(entry.after); } catch { return; } // Already not undoable.
+      if (!Array.isArray(structure) || !Array.isArray(structure[0])) return;
+      let changed = false;
+      for (const tuple of structure[0]) {
+        if (Array.isArray(tuple) && tuple[2] === 'errand') {
+          tuple[2] = 'non_learning';
+          changed = true;
+        }
+      }
+      if (changed) entry.after = JSON.stringify(structure);
+    });
+  });
   // History replay and any other Visit writer use the same persistence boundary.
   db.visits.hook('creating', (_id, visit) => { visit.url = canonicalizeUrl(visit.url); });
   db.visits.hook('updating', (changes) => {

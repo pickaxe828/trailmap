@@ -12,7 +12,7 @@ import { LOCAL_EMBEDDINGS_UNAVAILABLE } from '../../embeddings/messages';
 import { isFirefox } from '../../platform/browser';
 import { PrivacySettings } from '../../privacy/PrivacySettings';
 import type { TrailmapDb } from '../../db/db';
-import { useJournalData } from '../../journal/data';
+import { useLiveData } from '../../expeditions/data';
 import { HistoryImportSettings } from '../../ui/HistoryImportSettings';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { ExportSettings } from '../../vault/ExportSettings';
@@ -71,7 +71,7 @@ function LocalEmbeddingsNotice() {
 }
 
 function CaptureDiagnostics() {
-  const diagnostics = useJournalData(readCaptureDiagnostics);
+  const diagnostics = useLiveData(readCaptureDiagnostics);
   const missing = diagnostics?.error ? 'Unavailable' : 'Loading…';
   return (
     <VStack as="section" id="diagnostics" gap={2}>

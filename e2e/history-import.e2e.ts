@@ -54,11 +54,11 @@ test('restores rough trails from browser history without text or duplicates', as
   expect(await readVisits()).toEqual(result);
   expect(await readCapture('expeditions')).toEqual(expeditions);
 
-  const journal = await openExtensionPage('journal.html');
-  await expect(journal.getByText('Imported from history')).toBeVisible();
-  await journal.getByRole('heading', { name: 'Trail start' }).click();
-  await expect(journal.getByRole('button', { name: 'Trail article' })).toBeVisible();
-  await journal.getByRole('region', { name: 'Expedition trail' }).screenshot({ path: process.env.PROOF_DIR
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expect(expeditionsPage.getByText('Imported from history')).toBeVisible();
+  await expeditionsPage.getByRole('heading', { name: 'Trail start' }).click();
+  await expect(expeditionsPage.getByRole('button', { name: 'Trail article' })).toBeVisible();
+  await expeditionsPage.getByRole('region', { name: 'Expedition trail' }).screenshot({ path: process.env.PROOF_DIR
     ? join(process.env.PROOF_DIR, 'history-import-trail.png') : info.outputPath('history-import-trail.png') });
 });
 

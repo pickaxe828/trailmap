@@ -18,7 +18,7 @@ import { buildTrail, type TrailNode } from '../../trail/tree';
 import type { useLiveTrail } from '../../trail/useLiveTrail';
 import { WRAP_UP_MESSAGE, type WrapUpRequest } from '../../wrapup/messages';
 import { correct } from '../../corrections/client';
-import { expeditionHref } from '../../journal/links';
+import { expeditionHref } from '../../expeditions/links';
 import type { PriorRead } from '../../threads/picking-up';
 import { useSiteSkipped } from './corrections-client';
 
@@ -189,7 +189,7 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
       {dialogue?.kind === 'forget-page' && (
         <AlertDialog isOpen onOpenChange={() => setDialogue(undefined)} title={dialogue.visit.aiConversation ? 'Forget this AI conversation?' : 'Forget this page?'}
           description={dialogue.visit.aiConversation ? 'This permanently deletes the conversation, its cited links, and everything derived from its content.'
-            : 'This permanently deletes every visit to this page and everything derived from it: its text, highlights, notes, queries and page notes.'}
+            : 'This permanently deletes every visit to this page and everything derived from it: its text, highlights, notes, queries and the Page summary.'}
           actionLabel={dialogue.visit.aiConversation ? 'Forget AI conversation' : 'Forget page'}
           onAction={() => run(correct('forget-page', { canonicalUrl: dialogue.visit.canonicalUrl }))} />
       )}

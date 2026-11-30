@@ -38,7 +38,7 @@ test('Settings shows ChatGPT defaults and the Sent-to-model log records the mode
   await expect.poll(async () => (await readCapture('expeditions'))[0]?.fieldNotes).toContain('A tombstone records');
 
   await settings.getByRole('tab', { name: 'Sent-to-model log' }).click();
-  for (const [task, model] of [['Page notes', 'gpt-6-luna'], ['Field notes', 'gpt-6.1-terra']]) {
+  for (const [task, model] of [['Page summary', 'gpt-6-luna'], ['Field notes', 'gpt-6.1-terra']]) {
     const trigger = settings.getByRole('button', { name: new RegExp(`ChatGPT plan · ${task} · Succeeded`) });
     await expect(trigger).toBeVisible();
     await trigger.click();

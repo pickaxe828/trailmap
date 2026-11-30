@@ -63,8 +63,8 @@ test('onboarding detects the companion live and offers optional setup', async ({
     await onboarding.screenshot({ path: process.env.PROOF_DIR ? join(process.env.PROOF_DIR, file) : info.outputPath(file) });
   }
   await finish.press('Space');
-  await expect(onboarding).toHaveURL(/\/journal\.html$/);
-  await expect(onboarding.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible();
+  await expect(onboarding).toHaveURL(/\/expeditions\.html$/);
+  await expect(onboarding.getByRole('heading', { name: 'Expeditions', exact: true })).toBeVisible();
 });
 
 test('Settings can remove a skip added on the onboarding privacy screen', async ({

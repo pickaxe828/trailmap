@@ -1,18 +1,18 @@
 import type { Expedition, Thread } from '@trailmap/shared';
 import type { TrailmapDb } from '../db/db';
-import { readNotedExpeditions } from '../journal/data';
-import { dismissed, mergeSuggestionsByExpedition } from '../journal/suggestions';
+import { readNotedExpeditions } from '../expeditions/data';
+import { dismissed, mergeSuggestionsByExpedition } from '../expeditions/suggestions';
 import { buildExpeditionTrail } from '../trail/graph';
 import { isClosedLearning, readThreadMembers, sessionEnd, threadStatus, THREAD_WINDOW } from './model';
 
 export type ThreadTarget = NonNullable<Expedition['threadSuggestion']> & { title: string };
 type ThreadCard = { kind: 'thread'; thread: Thread; members: Expedition[] };
 type ExpeditionCard = { kind: 'expedition'; expedition: Expedition; suggestion?: ThreadTarget };
-type JournalCard = ThreadCard | ExpeditionCard;
+type ExpeditionsCard = ThreadCard | ExpeditionCard;
 
-export const journalCardTime = (item: JournalCard) => item.kind === 'thread' ? item.thread.lastActiveAt : sessionEnd(item.expedition);
+export const expeditionsCardTime = (item: ExpeditionsCard) => item.kind === 'thread' ? item.thread.lastActiveAt : sessionEnd(item.expedition);
 
-export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
+export function readExpeditionsResearch(db: TrailmapDb, at = Date.now()) {
   return db.transaction('r', [db.threads, db.expeditions, db.notes, db.visits, db.queries], async () => {
     const [threads, expeditions] = await Promise.all([db.threads.toArray(), db.expeditions.orderBy('startedAt').reverse().toArray()]);
     const members = new Map<string, Expedition[]>();
@@ -24,7 +24,7 @@ export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
     }
     const visible = threads.filter(({ id }) => (members.get(id)?.length ?? 0) >= 2);
     const joined = new Set(visible.map(({ id }) => id));
-    const standalone = expeditions.filter(({ threadId, kind }) => kind !== 'errand' && (!threadId || !joined.has(threadId)));
+    const standalone = expeditions.filter(({ threadId, kind }) => kind !== 'non_learning' && (!threadId || !joined.has(threadId)));
     const expeditionById = new Map(expeditions.map((expedition) => [expedition.id, expedition]));
     const targets: ThreadTarget[] = [
       ...visible.map(({ id, title }) => ({ kind: 'thread' as const, id, title })),
@@ -35,7 +35,7 @@ export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
       ...standalone.filter((session) => !session.threadAutoExcluded && session.fieldNotes && sessionEnd(session) >= at - THREAD_WINDOW).map(({ id }) => id),
     ]);
     const byId = new Map(targets.filter(({ id }) => suggestedIds.has(id)).map((target) => [target.id, target]));
-    const items: JournalCard[] = [
+    const items: ExpeditionsCard[] = [
       ...visible.map((thread) => ({ kind: 'thread' as const, thread: { ...thread, status: threadStatus(thread, at) }, members: members.get(thread.id)! })),
       ...standalone.map((expedition) => {
         const candidate = expedition.threadSuggestion && byId.get(expedition.threadSuggestion.id);
@@ -44,9 +44,9 @@ export function readJournalResearch(db: TrailmapDb, at = Date.now()) {
         return { kind: 'expedition' as const, expedition, suggestion };
       }),
     ];
-    const other = expeditions.filter(({ kind }) => kind === 'errand').sort((a, b) => sessionEnd(b) - sessionEnd(a));
-    return { items: items.sort((a, b) => journalCardTime(b) - journalCardTime(a)), noted: await readNotedExpeditions(db, expeditions),
-      targets: visible, merges: mergeSuggestionsByExpedition(expeditions), other };
+    const nonLearning = expeditions.filter(({ kind }) => kind === 'non_learning').sort((a, b) => sessionEnd(b) - sessionEnd(a));
+    return { items: items.sort((a, b) => expeditionsCardTime(b) - expeditionsCardTime(a)), noted: await readNotedExpeditions(db, expeditions),
+      targets: visible, merges: mergeSuggestionsByExpedition(expeditions), nonLearning };
   });
 }
 

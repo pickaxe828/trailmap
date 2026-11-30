@@ -7,9 +7,9 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { Visit } from '@trailmap/shared';
 import { useCallback, useMemo, useState, type DragEvent } from 'react';
 import type { TrailmapDb } from '../../db/db';
-import { readExpedition, useJournalData } from '../../journal/data';
-import { formatExpeditionDate } from '../../journal/links';
-import { useJournalCorrection } from '../../journal/useJournalCorrection';
+import { readExpedition, useLiveData } from '../../expeditions/data';
+import { formatExpeditionDate } from '../../expeditions/links';
+import { useExpeditionsCorrection } from '../../expeditions/useExpeditionsCorrection';
 import { TrailGraphView } from '../../trail/TrailGraphView';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { CorrectionDialog, type ExpeditionCorrection } from './CorrectionDialog';
@@ -27,12 +27,12 @@ function dragVisit(event: DragEvent, visit: Visit) {
 export function App() {
   const id = new URLSearchParams(window.location.search).get('id');
   const read = useCallback((db: TrailmapDb) => id ? readExpedition(db, id) : Promise.resolve(null), [id]);
-  const result = useJournalData(read);
+  const result = useLiveData(read);
   const review = result?.data;
   const expedition = review?.expedition;
   const [selected, setSelected] = useState<string | undefined>(() => new URLSearchParams(location.search).get('stop') ?? undefined);
   const [action, setAction] = useState<ExpeditionCorrection>();
-  const classification = useJournalCorrection();
+  const classification = useExpeditionsCorrection();
   const canMove = !!review?.alternatives.length;
   const graphActions = useMemo(() => review ? {
     summaries: review.summaries, noted: review.stopNotes, onSelect: setSelected, onDragVisit: canMove ? dragVisit : undefined,
@@ -47,20 +47,20 @@ export function App() {
   }
 
   return (
-    <TrailmapShell journalDetail title={expedition?.title ?? 'Expedition'}
+    <TrailmapShell expeditionsDetail title={expedition?.title ?? 'Expedition'}
       description={expedition?.drivingQuestion && expedition.drivingQuestion !== expedition.title
         ? expedition.drivingQuestion : 'Review the trail and field notes from this expedition.'}
       actions={expedition && (
         <HStack gap={2} wrap="wrap">
-          <Button label={expedition.kind === 'learning' ? 'Mark as not learning' : 'Mark as learning'} size="sm"
+          <Button label={expedition.kind === 'learning' ? 'Mark as non-learning' : 'Mark as learning'} size="sm"
             isDisabled={classification.busy} onClick={() => void classification.run({ action: 'classify', expeditionIds: [expedition.id],
-              kind: expedition.kind === 'learning' ? 'errand' : 'learning' })} />
+              kind: expedition.kind === 'learning' ? 'non_learning' : 'learning' })} />
           <Button label="Rename expedition" size="sm" onClick={() => setAction({ kind: 'rename' })} />
           {canMove && <Button label="Merge expeditions" size="sm" onClick={() => setAction({ kind: 'merge' })} />}
         </HStack>
       )}>
       {expedition && <Text type="supporting">{formatExpeditionDate(expedition.startedAt)} · {
-        expedition.kind === 'unclassified' ? 'Unclassified' : expedition.kind === 'learning' ? 'Learning' : 'Not learning'
+        expedition.kind === 'unclassified' ? 'Unclassified' : expedition.kind === 'learning' ? 'Learning' : 'Non-learning'
       }</Text>}
       {classification.feedback}
       {!result && <Text>Loading expedition…</Text>}

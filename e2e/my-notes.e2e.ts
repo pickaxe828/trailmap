@@ -67,7 +67,7 @@ async function makeDue(page: Page) {
   });
 }
 
-test('writing My notes teaches the Atlas a solid concept and turns the Journal card to full contrast', async ({
+test('writing My notes teaches the concept map a solid concept and turns the Expedition card to full contrast', async ({
   context, openExtensionPage, readCapture, mockOrigin,
 }, info) => {
   const setup = await openExtensionPage('sidepanel.html');
@@ -77,13 +77,13 @@ test('writing My notes teaches the Atlas a solid concept and turns the Journal c
     visits: [visit('deletes-visit', 'Deleting from replicas', 'deletes', start), visit('gossip-visit', 'Gossip primer', 'gossip', start + day)],
   });
 
-  const journal = await openExtensionPage('journal.html');
-  const card = (title: string) => journal.locator('[data-my-notes]').filter({ has: journal.getByRole('heading', { name: title }) });
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  const card = (title: string) => expeditionsPage.locator('[data-my-notes]').filter({ has: expeditionsPage.getByRole('heading', { name: title }) });
   await expect(card('Replicated deletes')).toHaveAttribute('data-my-notes', 'none');
   await expect(card('Replicated deletes').getByText('No notes yet')).toBeVisible();
   const proof = (name: string) => join(process.env.PROOF_DIR ?? info.outputDir, name);
-  await journal.setViewportSize({ width: 1280, height: 800 });
-  const fadedContrast = await contrast(journal, '[data-my-notes="none"] h4');
+  await expeditionsPage.setViewportSize({ width: 1280, height: 800 });
+  const fadedContrast = await contrast(expeditionsPage, '[data-my-notes="none"] h4');
   expect(fadedContrast).toBeGreaterThanOrEqual(4.5); // faded is lower emphasis, still AA
 
   const page = await openExtensionPage('expedition.html?id=deletes');
@@ -112,21 +112,21 @@ test('writing My notes teaches the Atlas a solid concept and turns the Journal c
   expect(JSON.stringify(sent)).not.toContain('Generated notes'); // the generated notes are not "my notes"
   expect((await readCapture('sentToModel')).filter(({ task }) => task === 'notes_enrichment')).toHaveLength(1);
 
-  // The Atlas shows it at once, solid, though it was met on no page.
+  // The Concepts page shows it at once, solid, though it was met on no page.
   const [concept] = await readCapture('concepts');
-  const atlas = await openExtensionPage(`atlas.html?concept=${concept!.id}`);
-  await atlas.setViewportSize({ width: 1280, height: 900 });
-  await expect(atlas.getByText('1 of 1 concepts on the map')).toBeVisible();
-  await expect(atlas.getByText('Learned: it comes from your own notes.')).toBeVisible();
-  await atlas.screenshot({ path: proof('atlas-learned.png') });
+  const concepts = await openExtensionPage(`concepts.html?concept=${concept!.id}`);
+  await concepts.setViewportSize({ width: 1280, height: 900 });
+  await expect(concepts.getByText('1 of 1 concepts on the map')).toBeVisible();
+  await expect(concepts.getByText('Learned: it comes from your own notes.')).toBeVisible();
+  await concepts.screenshot({ path: proof('concepts-learned.png') });
 
-  // The Journal card switches to full contrast; the one without notes stays faded.
-  await journal.reload();
+  // The Expedition card switches to full contrast; the one without notes stays faded.
+  await expeditionsPage.reload();
   await expect(card('Replicated deletes')).toHaveAttribute('data-my-notes', 'written');
   await expect(card('Gossip protocols')).toHaveAttribute('data-my-notes', 'none');
-  const fullContrast = await contrast(journal, '[data-my-notes="written"] h4');
-  expect(fullContrast).toBeGreaterThan(await contrast(journal, '[data-my-notes="none"] h4'));
-  await journal.screenshot({ path: proof('journal-my-notes.png') });
+  const fullContrast = await contrast(expeditionsPage, '[data-my-notes="written"] h4');
+  expect(fullContrast).toBeGreaterThan(await contrast(expeditionsPage, '[data-my-notes="none"] h4'));
+  await expeditionsPage.screenshot({ path: proof('expeditions-my-notes.png') });
 });
 
 test('with “Use my notes” off, My notes never leave the machine', async ({ context, openExtensionPage, readCapture, mockOrigin }) => {
@@ -179,8 +179,8 @@ test('every changed page shows the faded and solid looks, the note marker and th
       evidence('seen-1', 'gossip', 'Gossip protocol', 'b1', 'explains'), evidence('seen-2', 'gossip', 'Gossip protocol', 'c1', 'explains')],
   });
   const surfaces = [
-    ['journal', 'journal.html', 'Journal'], ['expedition', 'expedition.html?id=a&stop=a1', 'Replicated deletes'],
-    ['thread', 'thread.html?id=rep', 'Replication research'], ['atlas', 'atlas.html?concept=tombstone', 'Atlas'],
+    ['expeditions', 'expeditions.html', 'Expeditions'], ['expedition', 'expedition.html?id=a&stop=a1', 'Replicated deletes'],
+    ['thread', 'thread.html?id=rep', 'Replication research'], ['concepts', 'concepts.html?concept=tombstone', 'Concepts'],
     ['settings', 'settings.html#privacy', 'Settings'],
   ] as const;
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -189,7 +189,7 @@ test('every changed page shows the faded and solid looks, the note marker and th
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
-      if (name === 'journal') {
+      if (name === 'expeditions') {
         await expect(page.locator('[data-my-notes="written"]')).toHaveCount(1);
         await expect(page.locator('[data-my-notes="none"]')).toHaveCount(1);
         expect(await contrast(page, '[data-my-notes="none"] h4')).toBeGreaterThanOrEqual(4.5);
@@ -205,7 +205,7 @@ test('every changed page shows the faded and solid looks, the note marker and th
         await expect(page.locator('[data-my-notes="none"]')).toHaveCount(1);
         expect(await contrast(page, '[data-my-notes="none"] + h3 a')).toBeGreaterThanOrEqual(4.5);
       }
-      if (name === 'atlas') {
+      if (name === 'concepts') {
         await expect(page.locator('canvas.sigma-nodes')).toBeVisible();
         await expect(page.getByText('Learned: it comes from your own notes.')).toBeVisible();
         await expect(page.getByText('2 of 2 concepts on the map')).toBeVisible();

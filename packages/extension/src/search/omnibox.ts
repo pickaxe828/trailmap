@@ -21,7 +21,7 @@ export function createOmnibox(
     cancel,
     async changed(text: string, suggest: (suggestions: Suggestion[]) => void) {
       const request = ++generation;
-      if (asking(text)) { shown = undefined; return; } // A question is answered in the Journal, not suggested here.
+      if (asking(text)) { shown = undefined; return; } // A question is answered on the Expeditions page, not suggested here.
       const query = text.trim();
       const results = await find(query);
       if (request !== generation) return;
@@ -40,7 +40,7 @@ export function createOmnibox(
       cancel();
       if (asking(text)) {
         const question = text.trimStart().slice(1).trim().slice(0, MAX_ASK_QUESTION);
-        await open(question ? `/journal.html?${new URLSearchParams({ ask: question })}` : '/journal.html', disposition);
+        await open(question ? `/expeditions.html?${new URLSearchParams({ ask: question })}` : '/expeditions.html', disposition);
         return;
       }
       const token = text.startsWith(TOKEN_PREFIX);
@@ -48,7 +48,7 @@ export function createOmnibox(
       const id = token ? current?.tokens.get(text) : current?.query === query
         ? current.ids[0] : (await find(query))[0]?.id;
       const href = id && resolve(id);
-      await open(href || `/journal.html${query ? `?${new URLSearchParams({ q: query })}` : ''}`, disposition);
+      await open(href || `/expeditions.html${query ? `?${new URLSearchParams({ q: query })}` : ''}`, disposition);
     },
   };
 }

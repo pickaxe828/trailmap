@@ -17,13 +17,13 @@ async function proof(panel: Page, name: string) {
 
 test.use({ companionInstalled: true });
 
-test('page notes follow the active Visit, share one undo per edit, and can be forgotten', async ({
+test('My notes follow the active Visit, share one undo per edit, and can be forgotten', async ({
   context, fixtureUrl, openExtensionPage, readCapture,
 }) => {
   const panel = await openExtensionPage('sidepanel.html');
   await panel.setViewportSize({ width: 400, height: 820 });
   const thisPage = panel.getByRole('region', { name: 'This page' });
-  const note = thisPage.getByRole('textbox', { name: 'Page note' });
+  const note = thisPage.getByRole('textbox', { name: 'My notes' });
   const saved = thisPage.getByRole('status').filter({ hasText: /^Saved$/ });
   const article = await context.newPage();
   await article.goto(fixtureUrl('learn.test', ARTICLE));
@@ -55,9 +55,9 @@ test('page notes follow the active Visit, share one undo per edit, and can be fo
   await expect.poll(async () => (await readCapture('expeditions')).map(({ myNotes }) => myNotes)).toContain('Compare deletion strategies across replicated lists.');
   await myNotesToggle.evaluate((button: HTMLButtonElement) => button.click());
 
-  const journal = await openExtensionPage('journal.html');
-  await journal.getByRole('button', { name: 'Recent changes (2)' }).click();
-  const undo = journal.getByRole('button', { name: 'Undo: Edited page note' });
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expeditionsPage.getByRole('button', { name: 'Recent changes (2)' }).click();
+  const undo = expeditionsPage.getByRole('button', { name: 'Undo: Edited My notes' });
   await expect(undo).toHaveCount(2);
   await undo.first().click();
   await expect(undo).toHaveCount(1);

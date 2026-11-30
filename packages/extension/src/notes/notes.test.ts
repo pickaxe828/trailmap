@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Expedition, Note, Visit } from '@trailmap/shared';
-import { readAtlas, readAtlasEvidence } from '../atlas/data';
+import { readConceptMap, readConceptMapEvidence } from '../concepts/map/data';
 import { forgetCascade } from '../corrections/forget';
 import { createCorrections } from '../corrections/corrections';
 import { openTrailmapDb, type TrailmapDb } from '../db/db';
@@ -71,7 +71,7 @@ test('the model input holds only the user’s own notes; the setting and a pause
   expect(buildNotesInput(sources, { ...on, skippedHosts: ['blog.test'] })?.anchors.has('n1')).toBe(false);
 });
 
-test('writing My notes queues one debounced pass; the concepts it finds are learned evidence that shows in the Atlas at once', async () => {
+test('writing My notes queues one debounced pass; the concepts it finds are learned evidence that shows in the concept map at once', async () => {
   await seed();
   await db.notes.put(note('v2', 'Causal order matters.'));
   await corrections().editMyNotes('e1', 'Deletes need tombstones.');
@@ -93,14 +93,14 @@ test('writing My notes queues one debounced pass; the concepts it finds are lear
   expect(evidence.map(({ name, role, visitId, expeditionId }) => [name, role, visitId, expeditionId]).sort()).toEqual([
     ['Causal order', 'learned', 'v2', 'e1'], ['Tombstone', 'learned', 'e1', 'e1'],
   ]);
-  const atlas = await readAtlas(db);
-  expect(atlas.concepts.map(({ name, strength }) => [name, strength]).sort()).toEqual([['Causal order', 'learned'], ['Tombstone', 'learned']]);
-  expect(atlas.edges.map(({ type, evidence: support }) => [type, support])).toEqual([['related_to', ['notes:e1']]]);
-  const tombstone = atlas.concepts.find(({ name }) => name === 'Tombstone')!;
-  expect(await readAtlasEvidence(db, tombstone.id)).toMatchObject({ learned: true, expeditions: [{ id: 'e1' }] });
+  const conceptMap = await readConceptMap(db);
+  expect(conceptMap.concepts.map(({ name, strength }) => [name, strength]).sort()).toEqual([['Causal order', 'learned'], ['Tombstone', 'learned']]);
+  expect(conceptMap.edges.map(({ type, evidence: support }) => [type, support])).toEqual([['related_to', ['notes:e1']]]);
+  const tombstone = conceptMap.concepts.find(({ name }) => name === 'Tombstone')!;
+  expect(await readConceptMapEvidence(db, tombstone.id)).toMatchObject({ learned: true, expeditions: [{ id: 'e1' }] });
 });
 
-test('a concept only seen on pages is not learned, and notes on an errand never reach the Atlas', async () => {
+test('a concept only seen on pages is not learned, and notes on a Non-learning Expedition never reach the concept map', async () => {
   await seed();
   await db.concepts.put({ id: 'seen', name: 'Seen twice', aliases: [], kind: 'concept', gloss: '', embedding: null, exposure: 2, firstSeen: 1 });
   await db.conceptEvidence.bulkPut(['v1', 'v2'].map((visitId, i) => ({ id: `s${i}`, conceptId: 'seen', name: 'Seen twice', kind: 'concept' as const,
@@ -108,11 +108,11 @@ test('a concept only seen on pages is not learned, and notes on an errand never 
   await corrections().editMyNotes('e1', 'Deletes need tombstones.');
   now += NOTES_DEBOUNCE_MS;
   await drain(queue());
-  const atlas = await readAtlas(db);
-  expect(atlas.concepts.map(({ name, strength }) => [name, strength])).toEqual([['Tombstone', 'learned']]);
-  expect(atlas.seen.map(({ name }) => name)).toEqual(['Seen twice']);
-  await db.expeditions.update('e1', { kind: 'errand' });
-  expect((await readAtlas(db)).concepts).toEqual([]);
+  const conceptMap = await readConceptMap(db);
+  expect(conceptMap.concepts.map(({ name, strength }) => [name, strength])).toEqual([['Tombstone', 'learned']]);
+  expect(conceptMap.seen.map(({ name }) => name)).toEqual(['Seen twice']);
+  await db.expeditions.update('e1', { kind: 'non_learning' });
+  expect((await readConceptMap(db)).concepts).toEqual([]);
 });
 
 test('with the setting off nothing is sent, and the audit log is not touched', async () => {

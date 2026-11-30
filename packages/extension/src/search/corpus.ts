@@ -1,19 +1,19 @@
 import { liveQuery } from 'dexie';
 import type { Visit } from '@trailmap/shared';
-import { atlasTables, readAtlas } from '../atlas/data';
+import { conceptMapTables, readConceptMap } from '../concepts/map/data';
 import type { TrailmapDb } from '../db/db';
 import { webUrl } from '../ui/web-url';
 import type { SearchDocument } from './index';
 
 const semanticText = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join('\n').slice(0, 1_200);
-const reviewPath = (page: 'atlas' | 'expedition' | 'thread', key: 'id' | 'concept', id: string) =>
+const reviewPath = (page: 'concepts' | 'expedition' | 'thread', key: 'id' | 'concept', id: string) =>
   `/${page}.html?${new URLSearchParams({ [key]: id })}`;
 
 /** Project the local sources, rather than persisting a second copy of captured or generated text. */
 export function observeSearchCorpus(db: TrailmapDb) {
-  return liveQuery(() => db.transaction('r', [db.visits, db.pages, db.queries, db.expeditions, db.threads, db.notes, ...atlasTables(db)], async () => {
+  return liveQuery(() => db.transaction('r', [db.visits, db.pages, db.queries, db.expeditions, db.threads, db.notes, ...conceptMapTables(db)], async () => {
     const [visits, pages, queries, expeditions, threads, { concepts }, notes] = await Promise.all([
-      db.visits.toArray(), db.pages.toArray(), db.queries.toArray(), db.expeditions.toArray(), db.threads.toArray(), readAtlas(db), db.notes.toArray(),
+      db.visits.toArray(), db.pages.toArray(), db.queries.toArray(), db.expeditions.toArray(), db.threads.toArray(), readConceptMap(db), db.notes.toArray(),
     ]);
     const blocked = new Set(visits.filter(({ privacyBlocked }) => privacyBlocked).map(({ id }) => id));
     const latest = new Map<string, Visit>();
@@ -55,10 +55,10 @@ export function observeSearchCorpus(db: TrailmapDb) {
       });
     }
     for (const concept of concepts) {
-      noteTargets.set(concept.id, { title: concept.name, href: reviewPath('atlas', 'concept', concept.id) });
+      noteTargets.set(concept.id, { title: concept.name, href: reviewPath('concepts', 'concept', concept.id) });
       documents.push({
         id: `concept:${concept.id}`, kind: 'concept', title: concept.name,
-        href: reviewPath('atlas', 'concept', concept.id), detail: 'Atlas',
+        href: reviewPath('concepts', 'concept', concept.id), detail: 'Concepts',
         body: [concept.gloss, ...concept.aliases].join('\n'), embedding: concept.embedding,
         semanticText: semanticText(concept.name, concept.gloss),
       });

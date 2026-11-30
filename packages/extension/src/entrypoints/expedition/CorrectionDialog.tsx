@@ -8,7 +8,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { Visit } from '@trailmap/shared';
 import { useState } from 'react';
 import { correct } from '../../corrections/client';
-import type { ExpeditionReview } from '../../journal/data';
+import type { ExpeditionReview } from '../../expeditions/data';
 import { visitTitle } from './StopDetails';
 
 export type ExpeditionCorrection = { kind: 'rename' } | { kind: 'merge' } | { kind: 'move'; visit: Visit };

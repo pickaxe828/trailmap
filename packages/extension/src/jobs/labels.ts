@@ -3,7 +3,7 @@ import type { RequestErrorCode } from '../companion/client';
 import { isModelJob, type ModelJobKind } from './types';
 
 export const MODEL_JOB_LABELS: Record<ModelJobKind, string> = {
-  page_enrichment: 'Page notes',
+  page_enrichment: 'Page summary',
   expedition_wrap_up: 'Expedition wrap-up',
   field_notes: 'Field notes',
   merge_verdict: 'Concept matching',
@@ -14,7 +14,7 @@ export const MODEL_JOB_LABELS: Record<ModelJobKind, string> = {
 
 export function modelTaskLabel(task: string) {
   if (isModelJob(task)) return MODEL_JOB_LABELS[task];
-  if (task === 'page_summary') return 'Page summary';
+  if (task === 'page_summary') return 'Page summary (on demand)';
   if (task === 'ask') return 'Ask';
   if (task === 'review_questions') return 'Review questions';
   if (task === 'forgotten') return 'Entries removed by Forget';

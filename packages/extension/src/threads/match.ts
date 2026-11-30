@@ -3,7 +3,7 @@ import { readExpeditionTopConcepts } from '../concepts/read';
 import type { TrailmapDb } from '../db/db';
 import { cosine, quantize, type Embedder } from '../embeddings/embedder';
 import { enqueueJob, JOB_PRIORITY, type JobHandlers } from '../jobs/queue';
-import { dismissed } from '../journal/suggestions';
+import { dismissed } from '../expeditions/suggestions';
 import { usesMyNotes, type RecordingSettings } from '../privacy/policy';
 import { buildDescription } from './description';
 import { recordThreadMatchRun, type ThreadMatchRun } from './runs';

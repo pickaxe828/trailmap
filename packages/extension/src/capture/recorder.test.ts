@@ -88,7 +88,7 @@ test.each([
   ['YouTube video', 'https://www.youtube.com/watch?v=aaaaaaaaaaa'],
   ['PDF', 'https://papers.test/download'],
   ['forum thread', 'https://news.ycombinator.com/item?id=4242001'],
-] as const)('saving a page note marks the %s Visit read, even after deleting the note', async (kind, url) => {
+] as const)('saving My notes on a Visit marks the %s Visit read, even after deleting the note', async (kind, url) => {
   await browser.focusWindow(WINDOW);
   await browser.activateTab(TAB, WINDOW);
   await browser.commit(TAB, url);
@@ -113,7 +113,7 @@ test.each([
   expect((await byUrl(url))?.engagement).toBe('read');
 });
 
-test('an AI Mode reply does not overwrite read engagement earned by a page note', async () => {
+test('an AI Mode reply does not overwrite read engagement earned by saving My notes on the Visit', async () => {
   const url = 'https://www.google.com/search?q=causal+history&udm=50';
   await browser.commit(TAB, url);
   await browser.reportPageContent(TAB, url, { kind: 'ai-submit', turnId: 'one', question: 'What is a tombstone?' });

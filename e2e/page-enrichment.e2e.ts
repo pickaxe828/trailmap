@@ -5,7 +5,7 @@ import { signInToMockChatGpt, test } from './model-fixtures';
 
 const ARTICLE = '/content/article.html';
 
-test('queued Page notes survive a worker restart, filter at dispatch, and log every OpenAI attempt', async ({
+test('queued Page summaries survive a worker restart, filter at dispatch, and log every OpenAI attempt', async ({
   context, extensionId, openExtensionPage, fixtureUrl, readCapture, installCompanion, mockOrigin,
 }, testInfo) => {
   const panel = await openExtensionPage('sidepanel.html');
@@ -50,7 +50,7 @@ test('queued Page notes survive a worker restart, filter at dispatch, and log ev
   await panel.reload();
   await signInToMockChatGpt(context, await openExtensionPage('settings.html#model-providers'));
   await learned.bringToFront();
-  const generated = panel.getByRole('button', { name: 'Generated page notes' });
+  const generated = panel.getByRole('button', { name: 'Page summary' });
   await expect(generated).toHaveAttribute('aria-expanded', 'false');
   await generated.evaluate((button: HTMLButtonElement) => button.click());
   await expect(panel.getByText('Tombstones retain deletion history across replicas.')).toBeVisible();
@@ -177,7 +177,7 @@ test('an ineligible ChatGPT account is offered other providers until an eligible
   await settings.getByRole('button', { name: 'Sign out' }).click();
   await signInToMockChatGpt(context, settings);
   await page.bringToFront();
-  const generated = panel.getByRole('button', { name: 'Generated page notes' });
+  const generated = panel.getByRole('button', { name: 'Page summary' });
   await expect(generated).toHaveAttribute('aria-expanded', 'false');
   await generated.evaluate((button: HTMLButtonElement) => button.click());
   await expect(panel.getByText('Tombstones retain deletion history across replicas.')).toBeVisible();

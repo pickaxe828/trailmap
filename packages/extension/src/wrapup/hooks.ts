@@ -8,7 +8,7 @@ export type NotesWrittenHook = (event: NotesWrittenEvent) => Promise<void>;
  * Hooks run inside the same Dexie transaction that stores the notes, so they
  * can enqueue durable jobs with `enqueueJob` and survive a worker restart. A
  * hook that writes tables must add them to the `resultTables` that
- * `startJobs` passes to `JobQueue`. Hooks never run for errands, nor when
+ * `startJobs` passes to `JobQueue`. Hooks never run for Non-learning Expeditions, nor when
  * user-edited notes blocked the write. Never call a model from a hook.
  */
 export class NotesWrittenHooks {

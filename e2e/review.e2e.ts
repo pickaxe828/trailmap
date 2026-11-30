@@ -23,9 +23,9 @@ test('review is off until turned on, then schedules learned concepts and keeps i
   const proof = (name: string) => join(process.env.PROOF_DIR ?? info.outputPath('.'), name);
 
   // Off by default: no entry point, no cards, no scheduling.
-  const journal = await openExtensionPage('journal.html');
-  await expect(journal.getByRole('link', { name: 'Atlas' })).toBeVisible();
-  await expect(journal.getByRole('link', { name: 'Review' })).toHaveCount(0);
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expect(expeditionsPage.getByRole('link', { name: 'Concepts' })).toBeVisible();
+  await expect(expeditionsPage.getByRole('link', { name: 'Review' })).toHaveCount(0);
   const page = await openExtensionPage('review.html');
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByRole('heading', { name: 'Review is off' })).toBeVisible();
@@ -39,7 +39,9 @@ test('review is off until turned on, then schedules learned concepts and keeps i
   await expect(toggle).toBeChecked();
   await expect(settings.getByRole('switch', { name: 'Write question cards with a model' })).not.toBeChecked();
 
-  await expect(journal.getByRole('link', { name: 'Review' })).toBeVisible();
+  const nav = expeditionsPage.getByRole('navigation', { name: 'Trailmap navigation' });
+  await expect(nav.getByRole('link', { name: /^(Visits|Expeditions|Concepts|Review)$/ }))
+    .toHaveText(['Visits', 'Expeditions', 'Concepts', 'Review']);
   await page.reload();
   await expect(page.getByText('0 due · 2 new')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'CRDT' })).toBeVisible();

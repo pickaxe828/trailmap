@@ -24,7 +24,7 @@ const expedition = (id: string, title: string, at: number): Expedition => ({
 const thread: Thread = { id: 'thread', title: 'Replication', question: null, status: 'dormant', lastActiveAt: start + day, livingNote: 'Replicas agree through tombstones.',
   notedExpeditionIds: ['deletes', 'gossip'], centroid: null, conceptIds: [] };
 
-test('the Journal writes a weekly digest from field notes only, lists it with links, and Forget removes it', async ({
+test('the Expeditions page shows a weekly digest from field notes only, with links, and Forget removes it', async ({
   context, openExtensionPage, readCapture, mockOrigin,
 }, info) => {
   await signInToMockChatGpt(context, await openExtensionPage('settings.html#model-providers'));
@@ -38,11 +38,11 @@ test('the Journal writes a weekly digest from field notes only, lists it with li
   const digestCalls = async () => ((await (await fetch(mockOrigin + '/test/calls')).json()) as { text?: { format: { name: string } }; input?: { content?: string }[] }[])
     .filter((call) => call.text?.format.name === 'weekly_digest');
 
-  const journal = await openExtensionPage('journal.html');
-  await journal.setViewportSize({ width: 1280, height: 1000 });
-  await expect(journal.getByText('Your first digest appears on Monday, or generate one now.')).toBeVisible();
-  await journal.getByRole('button', { name: "Generate this week's digest" }).click();
-  const digest = journal.getByRole('article');
+  const expeditionsPage = await openExtensionPage('expeditions.html');
+  await expeditionsPage.setViewportSize({ width: 1280, height: 1000 });
+  await expect(expeditionsPage.getByText('Your first digest appears on Monday, or generate one now.')).toBeVisible();
+  await expeditionsPage.getByRole('button', { name: "Generate this week's digest" }).click();
+  const digest = expeditionsPage.getByRole('article');
   await expect(digest.getByText('You spent the week on how replicas agree on deletes.')).toBeVisible();
 
   // One model call, with the notes and no page text; the made-up ref was dropped.
@@ -62,13 +62,13 @@ test('the Journal writes a weekly digest from field notes only, lists it with li
   expect(logged[0]!.expeditionIds).toEqual(['deletes', 'gossip']);
 
   for (const scheme of ['light', 'dark'] as const) {
-    await journal.emulateMedia({ colorScheme: scheme });
-    await journal.screenshot({ path: proof(`digest-${scheme}.png`) });
+    await expeditionsPage.emulateMedia({ colorScheme: scheme });
+    await expeditionsPage.screenshot({ path: proof(`digest-${scheme}.png`) });
   }
 
   // Forgetting a source Expedition removes the digest, and nothing is written again on its own.
   await setup.evaluate(() => chrome.runtime.sendMessage({ type: 'trailmap.correction', action: 'forget-expedition', expeditionId: 'deletes' }));
   await expect.poll(async () => (await readCapture('expeditions')).some(({ id }) => id === 'deletes')).toBe(false);
-  await expect(journal.getByText('Your first digest appears on Monday, or generate one now.')).toBeVisible();
+  await expect(expeditionsPage.getByText('Your first digest appears on Monday, or generate one now.')).toBeVisible();
   expect(await digestCalls()).toHaveLength(1);
 });

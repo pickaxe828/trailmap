@@ -9,7 +9,7 @@ import type { TrailmapDb } from '../../db/db';
 import { MODEL_JOB_LABELS, modelFailureMessage } from '../../jobs/labels';
 import { RETRY_MODEL_JOBS, type RetryModelJobsReply, type RetryModelJobsRequest } from '../../jobs/messages';
 import { canRetryModelJob, isModelJob, MODEL_JOB_KINDS, type Job, type ModelJobKind, type QueueHold } from '../../jobs/types';
-import { useJournalData } from '../../journal/data';
+import { useLiveData } from '../../expeditions/data';
 import { onModelRoutesChanged, readModelRoutes, type ModelRoutes } from '../../llm/settings';
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -64,7 +64,7 @@ function JobGroup({ kind, jobs, hold, ready }: { kind: ModelJobKind; jobs: Job[]
 }
 
 export function ModelJobs() {
-  const result = useJournalData(readModelJobs);
+  const result = useLiveData(readModelJobs);
   const [routes, setRoutes] = useState<ModelRoutes>();
   useEffect(() => {
     let revision = 0;

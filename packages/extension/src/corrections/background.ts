@@ -1,6 +1,6 @@
 import type { VisitRecorder } from '../capture/recorder';
 import type { TrailmapDb } from '../db/db';
-import { createJournalCorrections } from '../journal/corrections';
+import { createExpeditionsCorrections } from '../expeditions/corrections';
 import type { PageRouter } from '../page-messages/router';
 import { pageRequests } from '../page-messages/routes';
 import type { RecordingSettings } from '../privacy/policy';
@@ -16,7 +16,7 @@ export function startCorrections(
   const options = { db, now: Date.now, newId: () => crypto.randomUUID() };
   const service = createCorrectionService({ db, corrections: createCorrections(options), recorder, privacy,
     isIncognitoTab: async (tabId) => (await chrome.tabs.get(tabId)).incognito });
-  const organise = createJournalCorrections(options);
+  const organise = createExpeditionsCorrections(options);
   router.register(pageRequests.corrections, { handle: service.handle, onError: () => false });
-  router.register(pageRequests.journal, { handle: ({ input }) => organise(input), onError: () => null });
+  router.register(pageRequests.expeditions, { handle: ({ input }) => organise(input), onError: () => null });
 }

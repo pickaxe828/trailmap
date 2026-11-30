@@ -73,9 +73,9 @@ test('"I didn\'t learn this" removes the concept from the queue, starred or not,
   expect(await queue()).toEqual(['alpha']);
 });
 
-test('a concept that only appears in an errand is never reviewed, even if starred', async () => {
+test('a concept that only appears in a Non-learning Expedition is never reviewed, even if starred', async () => {
   await seed();
-  await db.expeditions.put(expedition('e1', { kind: 'errand', myNotes: 'Alpha' }));
+  await db.expeditions.put(expedition('e1', { kind: 'non_learning', myNotes: 'Alpha' }));
   await starConcept(db, 'gamma', NOW);
   expect(await queue()).toEqual([]);
 });
@@ -154,7 +154,7 @@ test('pruning removes review state for concepts that no longer exist, and leaves
   expect(await db.conceptStars.count()).toBe(0);
 });
 
-test('snippets: a highlight beats page text; page text beats the summary; forgotten, private and errand sources give nothing', async () => {
+test('snippets: a highlight beats page text; page text beats the summary; forgotten, private and Non-learning sources give nothing', async () => {
   await seed();
   await db.highlights.add({ id: 'h', visitId: 'a', canonicalUrl: 'https://learn.test/a', text: 'Gamma, as I highlighted it.', at: 3, source: 'selection' });
   expect(await readEvidenceSnippet(db, 'gamma')).toMatchObject({ text: 'Gamma, as I highlighted it.', source: { kind: 'highlight', title: 'Title a' } });

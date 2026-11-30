@@ -211,9 +211,9 @@ test('Forget Site keeps an allowed alias Visit but purges its forgotten shared P
   expect(await everything()).not.toContain(SECRET);
 });
 
-test('Forget clears an errand title derived from a non-root Visit', async () => {
+test('Forget clears a Non-learning Expedition title derived from a non-root Visit', async () => {
   await db.visits.bulkAdd([visit('root', 'learn.example'), visit('secret', 'secret.example')]);
-  await db.expeditions.add(expedition('e1', { rootVisitId: 'root', endedAt: 200, kind: 'errand', wrappedUpAt: 300,
+  await db.expeditions.add(expedition('e1', { rootVisitId: 'root', endedAt: 200, kind: 'non_learning', wrappedUpAt: 300,
     title: SECRET, drivingQuestion: SECRET }));
   await corrections().forgetSite('secret.example');
   expect(await db.expeditions.get('e1')).toMatchObject({ title: 'Title root', drivingQuestion: null });

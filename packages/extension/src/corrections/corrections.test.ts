@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Expedition, Visit } from '@trailmap/shared';
 import { openTrailmapDb } from '../db/db';
-import { createJournalCorrections } from '../journal/corrections';
-import { readRecentChanges } from '../journal/recent';
+import { createExpeditionsCorrections } from '../expeditions/corrections';
+import { readRecentChanges } from '../expeditions/recent';
 import { createCorrections } from './corrections';
 
 let db: ReturnType<typeof openTrailmapDb>;
@@ -53,8 +53,8 @@ test('autosaves across worker wakeups give one Recent change that restores the o
   await corrections().note('a', 'New draft', edit);
   await corrections().note('a', 'A better explanation', edit);
   const changes = await readRecentChanges(db);
-  expect(changes.map(({ label }) => label)).toEqual(['Edited page note', 'Edited page note']);
-  const undo = createJournalCorrections(options());
+  expect(changes.map(({ label }) => label)).toEqual(['Edited My notes', 'Edited My notes']);
+  const undo = createExpeditionsCorrections(options());
   expect(await undo({ action: 'undo', correctionId: changes[0]!.id })).not.toBeNull();
   expect((await db.notes.where('nodeId').equals('a').first())?.text).toBe('Original thought');
   expect(await corrections().note('a', 'Late autosave', edit)).toBe(false);

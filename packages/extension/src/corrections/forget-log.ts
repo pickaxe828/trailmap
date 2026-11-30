@@ -8,7 +8,7 @@ export const correctionLogForgetRule: ForgetRule = {
     if (intent.kind === 'skip-site' || intent.kind === 'forget-site') logIds.add(`site:${intent.host}`);
     const logged = await db.corrections.where('targetIds').anyOf([...logIds]).primaryKeys();
     const undoSources = await db.corrections.filter(({ kind, before }) => {
-      if (!kind.startsWith('journal-') || !before || typeof before !== 'object' || !('sourceUrls' in before)) return false;
+      if (!kind.startsWith('expeditions-') || !before || typeof before !== 'object' || !('sourceUrls' in before)) return false;
       return (before as { sourceUrls: string[] }).sourceUrls.some(capture.sourceUrlRemoved);
     }).primaryKeys();
     await db.corrections.bulkDelete([...new Set([...logged, ...undoSources])]);

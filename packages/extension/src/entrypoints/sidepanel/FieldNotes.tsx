@@ -29,7 +29,7 @@ export function FieldNotes({ expeditions }: { expeditions: Expedition[] }) {
               <VStack key={id} gap={1}>
                 {heading}
                 <Text type="supporting">
-                  {kind === 'errand' ? 'Not learning — no field notes.' : kind === 'unclassified' ? 'Mark as learning in the Journal to generate field notes.' : drivingQuestion ?? 'Writing notes…'}
+                  {kind === 'non_learning' ? 'Non-learning: no field notes.' : kind === 'unclassified' ? 'Mark as learning on the Expeditions page to generate field notes.' : drivingQuestion ?? 'Writing notes…'}
                 </Text>
               </VStack>
             );

@@ -7,11 +7,11 @@ import { useCallback } from 'react';
 import { correct } from '../../corrections/client';
 import { MY_NOTES_LIMIT, PAGE_NOTE_LIMIT } from '../../corrections/messages';
 import type { TrailmapDb } from '../../db/db';
-import { useJournalData } from '../../journal/data';
-import { expeditionHref } from '../../journal/links';
+import { useLiveData } from '../../expeditions/data';
+import { expeditionHref } from '../../expeditions/links';
 import { siteKey } from '../../privacy/policy';
 import { NoteEditor } from './NoteEditor';
-import { PageNotes } from './PageNotes';
+import { PageSummary } from './PageSummary';
 
 async function readCurrentPage(db: TrailmapDb, visitId: string) {
   return db.transaction('r', db.visits, db.expeditions, db.pages, db.notes, async () => {
@@ -26,7 +26,7 @@ async function readCurrentPage(db: TrailmapDb, visitId: string) {
 
 export function ThisPage({ visitId, aiModeWaiting }: { visitId: string | null; aiModeWaiting: boolean }) {
   const read = useCallback((db: TrailmapDb) => visitId ? readCurrentPage(db, visitId) : Promise.resolve(undefined), [visitId]);
-  const current = useJournalData(read)?.data;
+  const current = useLiveData(read)?.data;
   return (
     <VStack as="section" aria-label="This page" gap={2}>
       <Heading level={2}>This page</Heading>
@@ -53,7 +53,7 @@ function CurrentPage({ visit, expedition, page, text }: NonNullable<Awaited<Retu
           </Text>
         )}
       </VStack>
-      <NoteEditor label="Page note" stored={text} limit={PAGE_NOTE_LIMIT}
+      <NoteEditor label="My notes" stored={text} limit={PAGE_NOTE_LIMIT}
         save={async (text, sessionId) => await correct('note', { nodeId: visit.id, text, sessionId }) === true} />
       {expedition && (
         <Collapsible key={expedition.id} trigger={<Text weight="semibold">My notes for this expedition</Text>} defaultIsOpen={false}>
@@ -63,7 +63,7 @@ function CurrentPage({ visit, expedition, page, text }: NonNullable<Awaited<Retu
             }) === true} />
         </Collapsible>
       )}
-      {page?.summary && page.enrichedAt !== null && <PageNotes summary={page.summary} takeaways={page.takeaways} />}
+      {page?.summary && page.enrichedAt !== null && <PageSummary summary={page.summary} takeaways={page.takeaways} />}
     </>
   );
 }

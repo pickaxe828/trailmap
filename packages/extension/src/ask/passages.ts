@@ -1,5 +1,5 @@
 import type { Expedition } from '@trailmap/shared';
-import { atlasTables, readAtlas } from '../atlas/data';
+import { conceptMapTables, readConceptMap } from '../concepts/map/data';
 import type { TrailmapDb } from '../db/db';
 import { cap } from '../enrichment/input';
 import { conceptSourceTables, readConceptSources } from '../privacy/concept-source';
@@ -24,7 +24,7 @@ export type AskInput = { input: string; passages: AskPassage[]; visitIds: string
 
 export function askReader(db: TrailmapDb, question: string, rankedIds: readonly string[], getSettings: () => RecordingSettings) {
   return {
-    tables: [db.expeditions, ...atlasTables(db), ...pageSourceTables(db), ...fieldNotesSourceTables(db), ...myNotesSourceTables(db), ...conceptSourceTables(db)],
+    tables: [db.expeditions, ...conceptMapTables(db), ...pageSourceTables(db), ...fieldNotesSourceTables(db), ...myNotesSourceTables(db), ...conceptSourceTables(db)],
     read: async () => {
       const found = await readAskInput(db, question, rankedIds, getSettings());
       if (!found) return;
@@ -112,7 +112,7 @@ async function readPassage(db: TrailmapDb, id: string, settings: RecordingSettin
       citation: expedition ? expeditionCitation(expedition) : { kind: 'page', id: visit.canonicalUrl, title, href: webUrl(visit.canonicalUrl)?.href } };
   }
   if (prefix === 'concept') {
-    const concept = (await readAtlas(db)).concepts.find(({ id }) => id === key);
+    const concept = (await readConceptMap(db)).concepts.find(({ id }) => id === key);
     if (!concept || !mentions(terms, concept.name, concept.gloss, ...concept.aliases)) return;
     const found = await readConceptSources(db, concept, settings);
     if (!found) return;

@@ -7,7 +7,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useState } from 'react';
-import { formatExpeditionDate } from '../../journal/links';
+import { formatExpeditionDate } from '../../expeditions/links';
 import { correctThread, type ThreadAction } from '../../threads/messages';
 import type { ThreadReview } from '../../threads/read';
 
@@ -55,12 +55,12 @@ export function ThreadDialog({ action, review, onClose, onApplied }: {
             placeholder="Choose a thread" value={value} onChange={setValue} isReadOnly={saving} width="100%" />
         </>}
         {action.kind === 'split' && <CheckboxList label="Sessions to move" value={selected} onChange={setSelected} isReadOnly={saving}
-          description="Choose at least two sessions for a new thread. If only one session remains, it will return to the Journal on its own.">
+          description="Choose at least two sessions for a new thread. If only one session remains, it will return to the Expeditions page on its own.">
           {sessions.map(({ expedition }) => <CheckboxListItem key={expedition.id} value={expedition.id} label={expedition.title}
             description={formatExpeditionDate(expedition.startedAt)} />)}
         </CheckboxList>}
-        {session && <Text>Return “{session.title}” to the Journal on its own.
-          {sessions.length === 2 && ' The other session will also return to the Journal on its own.'}</Text>}
+        {session && <Text>Return “{session.title}” to the Expeditions page on its own.
+          {sessions.length === 2 && ' The other session will also return to the Expeditions page on its own.'}</Text>}
         {error && <Text role="alert">Could not apply this correction. The thread may have changed.</Text>}
         <HStack gap={2} justify="end">
           <Button label="Cancel" isDisabled={saving} onClick={close} />

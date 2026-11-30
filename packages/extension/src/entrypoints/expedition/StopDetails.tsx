@@ -6,7 +6,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { AiTurn, Visit } from '@trailmap/shared';
 import { OPEN_AI_CITATION, type OpenAiCitation } from '../../capture/citation-messages';
-import type { ExpeditionReview } from '../../journal/data';
+import type { ExpeditionReview } from '../../expeditions/data';
 import { webUrl } from '../../ui/web-url';
 
 export function visitTitle(visit: Visit): string {
@@ -55,7 +55,7 @@ export function StopDetails({ review, selected, onSelect, onMove, onClose }: {
   const visit = stop && stop.kind !== 'skipped' ? stop.visit : review.visits.find(({ id }) => id === selected);
   if (!stop && !visit) return null;
   const url = visit && webUrl(visit.url);
-  const page = visit && review.pageNotes.get(visit.canonicalUrl);
+  const page = visit && review.pageSummaries.get(visit.canonicalUrl);
   const title = stop?.kind === 'question' ? stop.query.q : members ? `+${members.length} skipped`
     : visit ? visitTitle(visit) : 'Trail stop';
   return (
@@ -75,7 +75,7 @@ export function StopDetails({ review, selected, onSelect, onMove, onClose }: {
           {visit?.aiConversation && <AiConversation visitId={visit.id} turns={page?.aiTurns ?? []} />}
           {review.stopNotes.get(selected) && (
             <VStack gap={1}>
-              <Heading level={3}>My note</Heading>
+              <Heading level={3}>My notes</Heading>
               <Text as="p" className="whitespace-pre-line">{review.stopNotes.get(selected)}</Text>
             </VStack>
           )}

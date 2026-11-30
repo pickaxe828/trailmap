@@ -102,7 +102,7 @@ test('refs the model invents are dropped, and an answer naming nothing usable fa
 }));
 
 test('a week with no eligible field notes makes no model call and stores no digest', () => withDb(async (db) => {
-  await addExpedition(db, 'errand', { kind: 'errand' });
+  await addExpedition(db, 'non_learning', { kind: 'non_learning' });
   await addExpedition(db, 'unnoted', { fieldNotes: null });
   await addExpedition(db, 'outside', { endedAt: TO + DAY });
   await addExpedition(db, 'skipped', {}, 'skip.test');
