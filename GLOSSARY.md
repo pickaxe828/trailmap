@@ -17,7 +17,7 @@ _Avoid_: not learning, errand, other browsing
 An Expedition Trailmap could not label, because nothing about it could be sent to a model.
 
 **Reclassification**:
-The user changing an Expedition's label (Learning, Non-learning) away from the one Trailmap gave it, including labelling an Unclassified one. An undone Reclassification, or one whose Expedition is forgotten, no longer counts.
+The user changing an Expedition's label (Learning, Non-learning) away from the one Trailmap gave it, including labelling an Unclassified one. Accepting a suggested label counts; dismissing it does not. An undone Reclassification, or one whose Expedition is forgotten, no longer counts.
 _Avoid_: correction (too broad: merges, renames and splits are corrections too), override
 
 **Organising preferences**:
