@@ -83,7 +83,7 @@ export function DigestSection({ digests, working }: { digests: DigestView[]; wor
   }
   const [latest, ...earlier] = digests;
   return (
-    <VStack as="section" aria-labelledby="digests-heading" gap={3}>
+    <VStack as="section" aria-labelledby="digests-heading" gap={3} data-tour="digest">
       <HStack justify="between" align="center" gap={2} wrap="wrap">
         <Heading level={2} id="digests-heading">Weekly digest</Heading>
         <Button label="Generate this week's digest" size="sm" variant="secondary" isLoading={asking || working} isDisabled={asking || working} onClick={() => void generate()} />

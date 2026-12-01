@@ -19,13 +19,16 @@ function centerMap(renderer: ConceptMapRenderer, filter: ConceptMapFilter) {
 }
 
 export function ConceptMap({ graph, filter, onFocus }: {
-  graph: ConceptMapGraph; filter: ConceptMapFilter; onFocus: (id?: string) => void;
+  graph: ConceptMapGraph; filter: ConceptMapFilter;
+  /** Without onFocus, render a static preview using the graph’s supplied positions. */
+  onFocus?: (id?: string) => void;
 }) {
+  const interactive = onFocus !== undefined;
   const container = useRef<HTMLElement>(null);
   const renderer = useRef<ConceptMapRenderer | undefined>(undefined);
   const currentFilter = useRef(filter);
   const [failed, setFailed] = useState(false);
-  const focus = useEffectEvent(onFocus);
+  const focus = useEffectEvent((id?: string) => onFocus?.(id));
 
   useEffect(() => {
     const host = container.current!;
@@ -57,10 +60,12 @@ export function ConceptMap({ graph, filter, onFocus }: {
       return;
     }
     renderer.current = sigma;
-    sigma.on('clickNode', ({ node }) => focus(node));
-    sigma.on('clickStage', () => focus());
-    sigma.on('enterNode', () => host.classList.add('cursor-pointer'));
-    sigma.on('leaveNode', () => host.classList.remove('cursor-pointer'));
+    if (interactive) {
+      sigma.on('clickNode', ({ node }) => focus(node));
+      sigma.on('clickStage', () => focus());
+      sigma.on('enterNode', () => host.classList.add('cursor-pointer'));
+      sigma.on('leaveNode', () => host.classList.remove('cursor-pointer'));
+    }
 
     const media = matchMedia('(prefers-color-scheme: dark)');
     const updateTheme = () => {
@@ -70,26 +75,28 @@ export function ConceptMap({ graph, filter, onFocus }: {
     };
     media.addEventListener('change', updateTheme);
 
-    const worker = new LayoutWorker();
-    worker.onmessage = ({ data }: MessageEvent<LayoutPositions>) => {
-      graph.updateEachNodeAttributes((id, node) => {
-        const point = data[id];
-        return Number.isFinite(point?.x) && Number.isFinite(point?.y) ? { ...node, ...point } : node;
-      }, { attributes: ['x', 'y'] });
-      sigma.refresh();
-      centerMap(sigma, currentFilter.current);
-      worker.terminate();
-    };
-    worker.onerror = () => worker.terminate();
-    worker.postMessage(graph.export());
+    const worker = interactive ? new LayoutWorker() : undefined;
+    if (worker) {
+      worker.onmessage = ({ data }: MessageEvent<LayoutPositions>) => {
+        graph.updateEachNodeAttributes((id, node) => {
+          const point = data[id];
+          return Number.isFinite(point?.x) && Number.isFinite(point?.y) ? { ...node, ...point } : node;
+        }, { attributes: ['x', 'y'] });
+        sigma.refresh();
+        centerMap(sigma, currentFilter.current);
+        worker.terminate();
+      };
+      worker.onerror = () => worker.terminate();
+      worker.postMessage(graph.export());
+    }
     return () => {
-      worker.terminate();
+      worker?.terminate();
       media.removeEventListener('change', updateTheme);
       sigma.kill();
       renderer.current = undefined;
       host.classList.remove('cursor-pointer');
     };
-  }, [graph]);
+  }, [graph, interactive]);
 
   useEffect(() => {
     const needsCentering = currentFilter.current.focused !== filter.focused;
@@ -102,8 +109,8 @@ export function ConceptMap({ graph, filter, onFocus }: {
 
   return (
     <VStack className="relative min-h-[50dvh] grow overflow-hidden" aria-label="Concept map" role="region">
-      <VStack ref={container} className="absolute inset-0" aria-hidden="true" />
-      {failed && <Text role="status" type="supporting">The map needs WebGL. You can still find concepts and read their evidence.</Text>}
+      <VStack ref={container} className="absolute inset-0" aria-hidden="true" inert={!interactive} />
+      {failed && <Text role="status" type="supporting">The map needs WebGL.{interactive && ' You can still find concepts and read their evidence.'}</Text>}
     </VStack>
   );
 }

@@ -49,7 +49,7 @@ export function ExpeditionsSearch({ children, regionRef, ask }: { children: Reac
       {ask}
       {!query ? children : (
         <VStack gap={4}>
-          {current?.error ? <Text role="alert">Could not search your trails. Try again.</Text> : (
+          {current?.error ? <Text role="alert">Could not search your Expeditions. Try again.</Text> : (
             <Text role="status" type="supporting">{pending ? 'Searching…' : current?.results.length ? 'Search results' : 'No matching pages, concepts, or notes.'}</Text>
           )}
           {groups.map(([kind, name]) => {

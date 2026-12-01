@@ -4,6 +4,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Link } from '@astryxdesign/core/Link';
 import type { SVGProps } from 'react';
+import { TourHelpButton } from '../onboarding/TourHelpButton';
 import { reviewEnabled } from '../review/settings';
 import { useReviewSettings } from '../review/useReviewSettings';
 
@@ -90,11 +91,13 @@ export function TrailmapNavigation({ compact = false, section, detail = false, o
             {label}
           </Link>
         ))}
+        {compact && <TourHelpButton />}
         {compact && <SettingsLink target={target} />}
       </HStack>
       {!compact && <HStack gap={1} align="center" justify="end">
         <Button label="Search" tooltip="Search (/ or ⌘K)" size="sm" variant="secondary"
           aria-keyshortcuts="/ Meta+K" onClick={onSearch} />
+        <TourHelpButton />
         <SettingsLink selected={section === 'settings'} />
       </HStack>}
     </HStack>

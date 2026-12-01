@@ -9,6 +9,7 @@ import { CompanionSetup } from '../../companion/CompanionSetup';
 import { useCompanionStatus } from '../../companion/useCompanionStatus';
 import { ProviderSettings } from '../../llm/ProviderSettings';
 import { PrivacySettings } from '../../privacy/PrivacySettings';
+import { WordsYoullSee } from '../../onboarding/WordsYoullSee';
 import { HistoryImportSettings } from '../../ui/HistoryImportSettings';
 import { EXPEDITIONS_PATH } from '../../ui/TrailmapNavigation';
 import { TrailmapShell } from '../../ui/TrailmapShell';
@@ -49,6 +50,7 @@ export function App() {
           <Heading level={2}>Optional extras</Heading>
           <VaultSettings companion={companion} />
           <HistoryImportSettings headingLevel={3} />
+          <WordsYoullSee />
         </VStack>
       )}
       <HStack as="footer" gap={2} align="center" wrap="wrap">

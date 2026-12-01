@@ -12,6 +12,7 @@ import { formatExpeditionDate, threadHref } from '../../expeditions/links';
 import { correctThread } from '../../threads/messages';
 import { readThread } from '../../threads/read';
 import { EXPEDITIONS_PATH } from '../../ui/TrailmapNavigation';
+import { useTour } from '../../onboarding/useTour';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { FieldNotesMarkdown } from '../../wrapup/FieldNotesMarkdown';
 import { SessionTimeline } from './SessionTimeline';
@@ -36,6 +37,7 @@ export function App() {
   const [action, setAction] = useState<ThreadDialogAction>();
   const [marking, setMarking] = useState(false);
   const [error, setError] = useState(false);
+  const tour = useTour('thread', { ready: !!review });
 
   async function markDone(threadId: string) {
     setMarking(true);
@@ -48,7 +50,7 @@ export function App() {
     <TrailmapShell expeditionsDetail title={thread?.title ?? 'Thread'}
       description={thread?.question && thread.question !== thread.title
         ? thread.question : 'Follow related expeditions and their living note.'}
-      actions={review && <HStack gap={2} wrap="wrap">
+      actions={review && <HStack gap={2} wrap="wrap" data-tour="thread-actions">
         <Button label="Rename thread" size="sm" onClick={() => setAction({ kind: 'rename' })} />
         {review.otherThreads.length > 0 && <Button label="Merge threads" size="sm" onClick={() => setAction({ kind: 'merge' })} />}
         {review.sessions.length > 2 && <Button label="Split thread" size="sm" onClick={() => setAction({ kind: 'split' })} />}
@@ -65,9 +67,9 @@ export function App() {
       {review && (
         <VStack gap={4} className="lg:grid! lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
           <VStack as="aside" className="min-w-0 lg:col-start-2 lg:row-start-1">
-            <Card padding={4}><LivingNote thread={review.thread} /></Card>
+            <VStack data-tour="living-note"><Card padding={4}><LivingNote thread={review.thread} /></Card></VStack>
           </VStack>
-          <VStack className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <VStack className="min-w-0 lg:col-start-1 lg:row-start-1" data-tour="thread-sessions">
             <SessionTimeline sessions={review.sessions} recurrences={review.recurrences} noted={review.noted}
               onDetach={(id) => setAction({ kind: 'detach', id })} />
           </VStack>
@@ -78,6 +80,7 @@ export function App() {
           setAction(undefined);
           if (destination !== id) window.location.assign(destination ? threadHref(destination) : EXPEDITIONS_PATH);
         }} />}
+      {tour.element}
     </TrailmapShell>
   );
 }

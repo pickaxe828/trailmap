@@ -40,6 +40,9 @@ _Avoid_: using it for the Expedition itself
 **Thread**:
 Research on one subject that spans several Learning Expeditions, possibly over days. Only Learning Expeditions join a Thread.
 
+**Concept**:
+A named idea Trailmap found in your pages and notes, such as "Tombstone", with a short gloss and the pages that show it. It counts as learned, studied or seen, depending on the evidence.
+
 ### Pages
 
 **Visits page**:

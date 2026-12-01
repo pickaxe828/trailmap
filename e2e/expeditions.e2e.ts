@@ -38,7 +38,7 @@ test('the Expeditions page groups Expeditions and Threads into newest-first date
   const expeditionsPage = await openExtensionPage('expeditions.html');
   const headings = expeditionsPage.getByRole('heading', { level: 3 });
   await expect(headings).toHaveText(['Today (3)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
-    'April 2025 (0)', 'October 2024 (1)']);
+    'April 2025', 'October 2024 (1)']);
   // There is no separate "Other browsing" pile, and no page-level Non-learning block.
   await expect(expeditionsPage.getByText('Other browsing')).toHaveCount(0);
   await expect(expeditionsPage.getByRole('heading', { level: 2, name: /Non-learning/ })).toHaveCount(0);
@@ -78,7 +78,7 @@ test('the Expeditions page groups Expeditions and Threads into newest-first date
   await expect(expeditionsPage.getByRole('link', { name: 'Compare hotel prices' })).toBeVisible();
   // The heading counts are unchanged by expanding a subsection.
   await expect(headings).toHaveText(['Today (3)', 'Yesterday (1)', 'Earlier this week (1)', 'Earlier this month (1)',
-    'April 2025 (0)', 'October 2024 (1)']);
+    'April 2025', 'October 2024 (1)']);
   await expeditionsPage.getByRole('heading', { name: 'Browse by date', exact: true }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
   await shot('non-learning-expanded-light.png');
   await expeditionsPage.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
@@ -260,7 +260,7 @@ test('a Non-learning card inside a subsection can be selected and marked as lear
   const setup = await openExtensionPage('sidepanel.html');
   await seedCapture(setup, { expeditions: [expedition('lamp', 'Buy a desk lamp', start, { kind: 'non_learning' })] });
   const expeditionsPage = await openExtensionPage('expeditions.html');
-  const today = expeditionsPage.getByRole('region', { name: 'Today (0)', exact: true });
+  const today = expeditionsPage.getByRole('region', { name: 'Today', exact: true });
   await today.getByRole('button', { name: 'Non-learning (1)' }).click();
   await expeditionsPage.getByRole('button', { name: 'Select', exact: true }).click();
   const checkbox = expeditionsPage.getByRole('checkbox', { name: 'Select Buy a desk lamp' });

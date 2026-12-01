@@ -99,7 +99,7 @@ export function LiveTrail({ trail, currentVisitId, priorReads }: {
       children: children.length > 0 ? children.map((child) => toItem(child, group)) : undefined,
       isExpanded: true,
       endContent: (
-        <HStack gap={1} align="center" className="shrink-0">
+        <HStack gap={1} align="center" className="shrink-0" data-tour="page-actions">
           <Button size="sm" label={visit.starred ? 'Unstar page' : 'Star page'}
             tooltip={visit.starred ? 'Remove key page' : 'Mark as a key page'}
             clickAction={() => run(correct('star', { visitId: visit.id, starred: !visit.starred }))} />

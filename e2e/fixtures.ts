@@ -20,6 +20,7 @@ import type { SentToModel } from '../packages/extension/src/db/db';
 import type { Job, ModelHealth } from '../packages/extension/src/jobs/types';
 import type { ReviewCard, ReviewLog } from '../packages/extension/src/review/types';
 import type { Concept, Edge, Expedition, Highlight, Page as CapturedPage, Query, Thread, Visit } from '../packages/shared/src/domain';
+import { TOURS_KEY, TOUR_IDS } from '../packages/extension/src/onboarding/progress';
 import { COMPANION_BIN, EXTENSION_DIR, FIXTURE_PORT } from './constants';
 
 type CaptureTables = {
@@ -113,6 +114,11 @@ type Options = {
   controlledCaptureClock: boolean;
   /** `test.use({ companionInstalled: true })` installs the real companion into the profile before the browser starts. */
   companionInstalled: boolean;
+  /**
+   * `test.use({ toursEnabled: true })` lets the onboarding tours show. Every other test starts with all tours marked
+   * seen, so a tour never covers the page under test.
+   */
+  toursEnabled: boolean;
 };
 
 type WorkerFixtures = { fakeEmbeddingExtension: string };
@@ -138,6 +144,7 @@ export const test = base.extend<Fixtures & Options, WorkerFixtures>({
   }, { scope: 'worker' }],
 
   companionInstalled: [false, { option: true }],
+  toursEnabled: [false, { option: true }],
 
   // eslint-disable-next-line no-empty-pattern
   userDataDir: async ({}, use) => {
@@ -168,7 +175,7 @@ export const test = base.extend<Fixtures & Options, WorkerFixtures>({
     });
   },
 
-  context: async ({ userDataDir, companionEnv, companionInstalled, installCompanion, fakeEmbeddingExtension, realEmbedder, controlledCaptureClock }, use) => {
+  context: async ({ userDataDir, companionEnv, companionInstalled, installCompanion, fakeEmbeddingExtension, realEmbedder, controlledCaptureClock, toursEnabled }, use) => {
     let extensionDir = realEmbedder ? EXTENSION_DIR : fakeEmbeddingExtension;
     if (controlledCaptureClock) {
       const copy = join(userDataDir, 'clock-extension');
@@ -207,6 +214,11 @@ export const test = base.extend<Fixtures & Options, WorkerFixtures>({
     await expect
       .poll(() => context.pages().some((p) => p.url().endsWith('/onboarding.html')), { timeout: 0 })
       .toBe(true);
+    if (!toursEnabled) {
+      // The setup tab is an extension page, so it can write the extension's storage before any page under test opens.
+      const setup = context.pages().find((p) => p.url().endsWith('/onboarding.html'))!;
+      await setup.evaluate(([key, progress]) => chrome.storage.local.set({ [key as string]: progress }), [TOURS_KEY, { seen: [...TOUR_IDS], skipAll: false }]);
+    }
     await use(context);
     await context.close();
   },

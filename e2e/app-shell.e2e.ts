@@ -123,8 +123,8 @@ test('Search and Settings work in every top bar; the shortcuts focus search with
   const skip = page.getByRole('link', { name: 'Skip to content' });
   await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
-  for (const name of ['Trailmap', 'Visits', 'Expeditions', 'Concepts', 'Search', 'Settings']) {
-    const control = nav.getByRole(name === 'Search' ? 'button' : 'link', { name, exact: true });
+  for (const name of ['Trailmap', 'Visits', 'Expeditions', 'Concepts', 'Search', 'Show this page’s tour', 'Settings']) {
+    const control = nav.getByRole(name === 'Search' || name.startsWith('Show') ? 'button' : 'link', { name, exact: true });
     await page.keyboard.press('Tab');
     await expect(control).toBeFocused();
     await expect(control).toBeInViewport({ ratio: 1 });

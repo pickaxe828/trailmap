@@ -13,6 +13,8 @@ import { readConceptMap } from '../../concepts/map/data';
 import { buildConceptMapGraph, isConceptInScope, isConceptShown, shouldLabelAll, topConceptIds } from '../../concepts/map/graph';
 import { conceptNameKey } from '../../concepts/evidence';
 import { useLiveData } from '../../expeditions/data';
+import { ExampleConcepts } from '../../onboarding/ExampleConcepts';
+import { useTour } from '../../onboarding/useTour';
 import { TrailmapShell } from '../../ui/TrailmapShell';
 import { ConceptCard } from './ConceptCard';
 
@@ -82,7 +84,7 @@ function ConceptMapView({ concepts: learned, seen, dismissed, edges, threads }: 
               value={thread?.id ?? ''} onChange={(id) => { setThreadId(id); setSelection(undefined); }} />
           </VStack>
         )}
-        <VStack className="min-w-0 grow basis-64">
+        <VStack className="min-w-0 grow basis-64" data-tour="concept-strength">
           <Switch label="Include concepts I only saw" value={includeSeen}
             description={seen.length ? `${numberFormat.format(seen.length)} only glimpsed, shown faded` : 'Nothing is only glimpsed yet'}
             onChange={setIncludeSeen} />
@@ -99,7 +101,7 @@ function ConceptMapView({ concepts: learned, seen, dismissed, edges, threads }: 
         </VStack>
       </HStack>
       <VStack className="grid min-h-0 grow grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <Card padding={0}>
+        <Card padding={0} data-tour="concept-map">
           <VStack className="min-h-full" gap={1}>
             <HStack paddingInline={4} paddingBlockStart={3} gap={2} wrap="wrap" justify="between" align="center">
               <Text type="supporting">{numberFormat.format(shown)} of {numberFormat.format(graph.order)} concepts on the map</Text>
@@ -110,7 +112,7 @@ function ConceptMapView({ concepts: learned, seen, dismissed, edges, threads }: 
             )}
           </VStack>
         </Card>
-        <VStack className="min-h-0 min-w-0 lg:overflow-y-auto">
+        <VStack className="min-h-0 min-w-0 lg:overflow-y-auto" data-tour="concept-details">
           {selected || hidden ? <ConceptCard key={(selected ?? hidden)!.id} concept={(selected ?? hidden)!} hidden={!!hidden}
               neighbours={neighbours} onFocus={setSelection} onClose={() => setSelection(undefined)} /> : (
             <Card padding={5}>
@@ -128,13 +130,18 @@ function ConceptMapView({ concepts: learned, seen, dismissed, edges, threads }: 
 
 export function App() {
   const result = useLiveData(readConceptMap);
+  const data = result?.data;
+  const hasConcepts = !!data && (data.concepts.length > 0 || data.seen.length > 0 || data.dismissed.length > 0);
+  const tour = useTour('concepts', { ready: !!data, empty: !!data && !hasConcepts });
   return (
     <TrailmapShell title="Concepts" section="concepts" description="Explore the concepts you’ve learned across expeditions.">
       {!result && <Text role="status">Loading your concepts…</Text>}
       {result?.error && <Text role="alert">Could not load the concept map. Try reloading the page.</Text>}
-      {result?.data && (result.data.concepts.length || result.data.seen.length || result.data.dismissed.length ? <ConceptMapView {...result.data} /> : (
+      {data && (hasConcepts ? <ConceptMapView {...data} /> : (
         <Card padding={5}><Text>Your concept map will grow as you read pages that explain concepts and write about them in your notes. Passing mentions stay off the map by default.</Text></Card>
       ))}
+      {tour.examples && <ExampleConcepts />}
+      {tour.element}
     </TrailmapShell>
   );
 }
