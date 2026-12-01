@@ -27,7 +27,8 @@ export function SuggestionRows({ expedition, group, merges, relabel, busy, run }
   expedition: Expedition; group?: ThreadTarget; merges?: Expedition[]; relabel?: ExpeditionKind;
   busy: boolean; run: (action: ExpeditionsAction) => Promise<boolean>;
 }) {
-  function row(question: string, subject: string, verb: string, glyph: typeof LinkIcon, action: ExpeditionsAction, target: SuggestionTarget): ReactNode {
+  function row(suggestion: 'merge' | 'thread', question: string, subject: string, verb: string, glyph: typeof LinkIcon,
+    action: ExpeditionsAction, target: SuggestionTarget): ReactNode {
     const label = `${question} ${subject}?`;
     return (
       <HStack key={`${verb}:${target.kind}:${target.id}`} role="group" aria-label={label}
@@ -40,7 +41,7 @@ export function SuggestionRows({ expedition, group, merges, relabel, busy, run }
           <Button label={verb} aria-label={`${verb}: ${label}`} variant="secondary" size="sm"
             isDisabled={busy} onClick={() => void run(action)} />
           <IconButton label={`Dismiss: ${label}`} icon={<Icon icon="close" />} variant="ghost" size="sm" isDisabled={busy}
-            tooltip="Dismiss" onClick={() => void run({ action: 'dismiss', expeditionId: expedition.id, target })} />
+            tooltip="Dismiss" onClick={() => void run({ action: 'dismiss', expeditionId: expedition.id, target, suggestion })} />
         </HStack>
       </HStack>
     );
@@ -69,11 +70,11 @@ export function SuggestionRows({ expedition, group, merges, relabel, busy, run }
   }
   if (group) {
     const target = { id: group.id, kind: group.kind };
-    rows.push(row('Part of', group.title, 'Add', LinkIcon, { action: 'accept', expeditionId: expedition.id, target }, target));
+    rows.push(row('thread', 'Part of', group.title, 'Add', LinkIcon, { action: 'accept', expeditionId: expedition.id, target }, target));
   }
   for (const other of merges ?? []) {
     const plan = planOrganisation([expedition, other], { action: 'merge' });
-    if (plan) rows.push(row('Same topic as', other.title, 'Merge', MergeIcon, plan, { kind: 'expedition', id: other.id }));
+    if (plan) rows.push(row('merge', 'Same topic as', other.title, 'Merge', MergeIcon, plan, { kind: 'expedition', id: other.id }));
   }
   return rows.length ? <VStack gap={2}>{rows}</VStack> : null;
 }

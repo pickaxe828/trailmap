@@ -23,7 +23,7 @@ import type { RequestErrorCode } from '../companion/client';
 import { conceptResolutionJob } from '../concepts/enqueue';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import type { Job, JobSpec, ModelHealth, QueueHold } from '../jobs/types';
-import type { LearningPreference, LearningPreferenceState, RelabelSuggestion } from '../learning-preferences/types';
+import type { OrganisingPreference, LearningPreferenceState, RelabelSuggestion } from '../learning-preferences/types';
 import { DB_NAME } from './name';
 import { unifyMyNotes } from './unify-my-notes';
 
@@ -56,7 +56,7 @@ export type TrailmapDb = Dexie & {
   reviewLogs: EntityTable<ReviewLog, 'id'>;
   conceptStars: EntityTable<ConceptStar, 'conceptId'>;
   aiModeStats: EntityTable<AiModeStats, 'id'>;
-  organisingPreferences: EntityTable<LearningPreference, 'id'>;
+  organisingPreferences: EntityTable<OrganisingPreference, 'id'>;
   learningPreferenceState: EntityTable<LearningPreferenceState, 'id'>;
   relabelSuggestions: EntityTable<RelabelSuggestion, 'expeditionId'>;
 };

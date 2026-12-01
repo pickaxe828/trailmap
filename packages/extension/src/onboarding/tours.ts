@@ -59,8 +59,8 @@ export const tourSteps: Record<TourId, readonly TourStepCopy[]> = {
   ],
   settings: [
     { target: 'learned-preferences', title: 'What Trailmap learned from you',
-      body: 'When you change an Expedition’s label, you teach Trailmap what counts as Learning for you. This table shows the preferences it learned and the Expeditions they came from.' },
-    { target: 'learn-from-reclassifications', title: 'Choose whether to learn',
+      body: 'When you change a label, you teach Trailmap what counts as Learning for you. When you decide whether to merge two Expeditions, you teach it which ones belong together.' },
+    { target: 'learn-from-corrections', title: 'Choose whether to learn',
       body: 'You can turn this off at any time. Your preferences stay here, but Trailmap stops using them.' },
     { target: 'manage-preferences', title: 'Keep what fits',
       body: 'Use Remove if a preference doesn’t fit how you browse. You can find it under Removed and choose Restore if you change your mind.' },

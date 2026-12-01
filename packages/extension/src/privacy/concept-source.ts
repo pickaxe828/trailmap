@@ -14,6 +14,7 @@ export async function readConceptSources(db: TrailmapDb, { id, name, gloss }: Pi
   const rows = await db.conceptEvidence.where('conceptId').equals(id).toArray();
   if (settings.paused) return;
   const visits: Visit[] = [];
+  const captures: SourceProvenance[] = [];
   const expeditionIds = new Set<string>();
   let anchor: Anchor | undefined;
   for (const row of rows) {
@@ -31,6 +32,7 @@ export async function readConceptSources(db: TrailmapDb, { id, name, gloss }: Pi
     if (!page) return;
     const visit = page.visit;
     visits.push(visit);
+    captures.push(page.provenance);
     const expedition = visit.expeditionId ? await db.expeditions.get(visit.expeditionId) : undefined;
     if (expedition) expeditionIds.add(expedition.id);
     anchor ??= expedition ? { kind: 'expedition', expedition } : { kind: 'visit', visit };
@@ -38,5 +40,6 @@ export async function readConceptSources(db: TrailmapDb, { id, name, gloss }: Pi
   if (!anchor) return;
   // Existing audit scopes: Ask/Digest track Visit URLs as well; Review records the canonical URL of each evidence Visit.
   const provenance: SourceProvenance = { ...modelSources(visits), expeditionIds: [...expeditionIds] };
-  return { text: { name, gloss }, provenance, anchor, canonicalVisitUrls: visits.map(({ canonicalUrl }) => canonicalUrl) };
+  return { text: { name, gloss }, provenance, anchor, canonicalVisitUrls: visits.map(({ canonicalUrl }) => canonicalUrl),
+    captureProvenance: modelSources([], ...captures) };
 }

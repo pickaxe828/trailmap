@@ -62,11 +62,15 @@ async function seed() {
       canonicalUrls: ['https://secret.example/s', 'https://a.example/a'] },
     { id: 'm2', at: 2, task: 'page_enrichment', canonicalUrl: 'https://a.example/a', ...sent, input: [{ role: 'user', content: 'fine' }] },
   ]);
-  // Deliberately echo forgotten text in both an active and a removed preference.
+  // Deliberately echo forgotten text in both kinds, in active and removed rows.
   const sources = { expeditionIds: ['e1'], visitIds: ['s'], canonicalUrls: ['https://secret.example/s'] };
-  await db.learningPreferenceState.add({ id: 'learning', enabled: true, revision: 1, preferenceVersion: 1, processed: [] });
-  await db.organisingPreferences.bulkPut([false, true].map((removed) => ({ id: `p-${removed}`, statement: SECRET,
-    side: 'learning', kind: 'learning', basedOn: ['e1'], reclassifications: [], sources, removed: removed ? true : undefined })));
+  const signal = { correctionId: 'dismissal', expeditionIds: ['e1', 'e2'] as [string, string] };
+  await db.corrections.add({ id: signal.correctionId, at: 1, kind: 'expeditions-dismiss', targetIds: ['e1', 'e2'], before: {}, after: {} });
+  await db.learningPreferenceState.add({ id: 'learning', enabled: true, revision: 1, preferenceVersion: 1, processed: [], processedMerges: [signal] });
+  await db.organisingPreferences.bulkPut([undefined, true as const].flatMap((removed) => [
+    { id: `p-${!!removed}`, statement: SECRET, side: 'learning' as const, kind: 'learning' as const, basedOn: ['e1'], reclassifications: [], sources, removed },
+    { id: `p-merge-${!!removed}`, statement: SECRET, kind: 'merging' as const, mergeFeedbacks: [signal], basedOn: ['e1', 'e2'], reclassifications: [], sources, removed },
+  ]));
   await db.relabelSuggestions.add({ expeditionId: 'e2', endedAt: 1, from: 'learning', side: 'non_learning', preferenceIds: ['p-false'], sources });
   await db.edges.bulkPut([
     { id: 'edge1', from: 's', to: 'a', type: 'navigated_from', weight: 1, evidence: ['s', 'a'] },

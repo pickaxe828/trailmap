@@ -1,7 +1,8 @@
 import type { Expedition, Query, Thread, Visit } from '@trailmap/shared';
 import { createCorrections, type CorrectionsOptions } from '../corrections/corrections';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
-import { currentRelabel, invalidateLearningSignal } from '../learning-preferences/state';
+import { mergePairKey } from '../learning-preferences/merge-feedback';
+import { currentRelabel, invalidateLearningSignal, invalidatePreferenceSignals } from '../learning-preferences/state';
 import { enqueueThreadMatch } from '../threads/match';
 import { clearThreadJobs, newThread, readThreadMembers, refreshThread, sessionEnd, THREAD_WINDOW } from '../threads/model';
 import { notesProvenanceTables, readNotesProvenance } from '../privacy/field-notes-source';
@@ -36,6 +37,8 @@ type Undo = {
   autoMatchable: string[];
   /** The Learning / Non-learning choice, so Recent changes can describe it. */
   toKind?: Expedition['kind'];
+  dismissedTarget?: Extract<ExpeditionsAction, { action: 'dismiss' }>['target'];
+  mergeDismissal?: boolean;
 };
 
 export function createExpeditionsCorrections(options: CorrectionsOptions) {
@@ -121,6 +124,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     // Drop the reversible payload once consumed; retain a record that this correction was undone.
     await db.corrections.update(id, { before: null, after: null });
     if (action === 'classify') await invalidateLearningSignal(db, ({ correctionId }) => correctionId === id);
+    if (action === 'merge' || action === 'dismiss') await invalidatePreferenceSignals(db, { merge: ({ correctionId }) => correctionId === id });
     await db.corrections.add({ id: undoId, at, kind: 'expeditions-undo', targetIds: entry.targetIds, before: id, after: null });
     return undoId;
   }
@@ -131,6 +135,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     if (input.action === 'undo') return undo(input.correctionId, at);
     let action = input;
     let pair: string[] = [];
+    let mergeDismissal = false;
     if (input.action === 'accept' || input.action === 'dismiss') {
       const { expeditionId, target } = input;
       const source = await db.expeditions.get(expeditionId);
@@ -144,7 +149,9 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
         if ((!other && !thread) || dismissed(source, target, other)) return null;
         const group = source.threadSuggestion?.kind === target.kind && source.threadSuggestion.id === target.id;
         if (input.action === 'dismiss') {
-          if (!group && !(other && mergeSuggestionsByExpedition([source, other]).has(source.id))) return null;
+          const merge = !!other && mergeSuggestionsByExpedition([source, other]).has(source.id);
+          if (input.suggestion === 'merge' ? !merge : input.suggestion === 'thread' ? !group : !group && !merge) return null;
+          mergeDismissal = merge && (input.suggestion === 'merge' || (!input.suggestion && !group));
         } else {
           if (!group || (thread && (thread.status === 'done' || thread.lastActiveAt < at - THREAD_WINDOW)) ||
             (other && (other.threadAutoExcluded || !other.fieldNotes || sessionEnd(other) < at - THREAD_WINDOW))) return null;
@@ -202,6 +209,9 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
       }
       for (const threadId of threadIds) await refreshThread(db, threadId, at, true);
     } else if (action.action === 'merge') {
+      const { intoId, fromIds } = action;
+      const pairs = new Set(fromIds.map((id) => mergePairKey([intoId, id])));
+      await invalidatePreferenceSignals(db, { merge: ({ expeditionIds }) => pairs.has(mergePairKey(expeditionIds)) });
       await clearSessionJobs(selected);
       for (const fromId of action.fromIds) await corrections.merge(action.intoId, fromId, { log: false });
       const survivor = await db.expeditions.get(action.intoId);
@@ -217,6 +227,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     const unread = before.expeditions.flatMap((session) => session.unreadStops ?? []);
     const data: Undo = { snapshot: before, selected, scope, threadIds, action: action.action, autoMatchable,
       ...(action.action === 'classify' ? { toKind: action.kind } : {}),
+      ...(action.action === 'dismiss' ? { dismissedTarget: action.target, mergeDismissal } : {}),
       sourceUrls: unique([...unread.map(({ url }) => url), ...sources.flatMap((source) => source?.canonicalUrls ?? [])]) };
     const referencedIds = before.expeditions.flatMap((session) => [
       ...(session.rootVisitId ? [session.rootVisitId] : []), ...(session.threadSuggestion ? [session.threadSuggestion.id] : []),

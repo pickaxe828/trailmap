@@ -1,7 +1,7 @@
 import type { Expedition, Visit } from '@trailmap/shared';
 import { googleSearchSurface } from '../capture/search';
 import type { TrailmapDb } from '../db/db';
-import type { LearningPreference } from '../learning-preferences/types';
+import type { OrganisingPreference } from '../learning-preferences/types';
 import { allowsMyNotes, myNotesSourceTables } from './my-notes-source';
 import { eligibleMetadata, recordingState, siteKey, type RecordingSettings } from './policy';
 import { modelSources, readSourceVisits, sourceVisitsTables, type SourceProvenance } from './sources';
@@ -16,8 +16,8 @@ export function combineLearningSources(sources: SourceProvenance[]): SourceProve
 }
 
 /** Model-generated preferences are sendable only while every input dependency is still sendable. */
-export async function readLearnedPreferences(db: TrailmapDb, rows: LearningPreference[], settings: RecordingSettings) {
-  const allowed: LearningPreference[] = [];
+export async function readLearnedPreferences<T extends OrganisingPreference>(db: TrailmapDb, rows: T[], settings: RecordingSettings) {
+  const allowed: T[] = [];
   for (const row of rows) {
     if (!(await db.expeditions.bulkGet(row.sources.expeditionIds)).every(Boolean)) continue;
     if (await readSourceVisits(db, row.sources, settings)) allowed.push(row);
@@ -25,7 +25,7 @@ export async function readLearnedPreferences(db: TrailmapDb, rows: LearningPrefe
   return allowed;
 }
 
-const brief = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 240);
+export const briefMetadata = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 240);
 
 /** Privacy projection for Learning classification. No Page, Query, Highlight, or My notes text is read into the input. */
 export async function readLearningFacts(db: TrailmapDb, expedition: Expedition, settings: RecordingSettings,
@@ -83,8 +83,8 @@ export async function readLearningFacts(db: TrailmapDb, expedition: Expedition, 
   for (const visit of pageVisits) engagement[visit.engagement]++;
   return {
     facts: {
-      title: useName ? brief(expedition.title) : 'Browsing Expedition',
-      drivingQuestion: useName && expedition.drivingQuestion ? brief(expedition.drivingQuestion) : null,
+      title: useName ? briefMetadata(expedition.title) : 'Browsing Expedition',
+      drivingQuestion: useName && expedition.drivingQuestion ? briefMetadata(expedition.drivingQuestion) : null,
       sites: [...new Set(visits.flatMap(({ url }) => siteKey(url) ?? []))].sort(),
       pageCount: pageVisits.length, searchCount: queryIds.size, activeMs: visits.reduce((total, visit) => total + visit.activeMs, 0),
       engagement, wroteNotesOrHighlight: hasMyNotes || hasHighlight,
