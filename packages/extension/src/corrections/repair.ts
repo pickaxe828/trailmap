@@ -21,6 +21,7 @@ export async function repairExpedition(db: TrailmapDb, expeditionId: string, { d
     changes.endedAt = expedition.endedAt ?? expedition.startedAt;
     if (derivedContentRemoved) {
       changes.threadId = null;
+      changes.threadJoinedAt = undefined;
       changes.unreadStops = undefined;
       if (!expedition.userEdited) changes.title = 'Expedition notes';
     }

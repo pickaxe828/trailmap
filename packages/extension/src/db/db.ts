@@ -23,6 +23,7 @@ import type { RequestErrorCode } from '../companion/client';
 import { conceptResolutionJob } from '../concepts/enqueue';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
 import type { Job, JobSpec, ModelHealth, QueueHold } from '../jobs/types';
+import type { LearningPreference, LearningPreferenceState, RelabelSuggestion } from '../learning-preferences/types';
 import { DB_NAME } from './name';
 import { unifyMyNotes } from './unify-my-notes';
 
@@ -55,6 +56,9 @@ export type TrailmapDb = Dexie & {
   reviewLogs: EntityTable<ReviewLog, 'id'>;
   conceptStars: EntityTable<ConceptStar, 'conceptId'>;
   aiModeStats: EntityTable<AiModeStats, 'id'>;
+  organisingPreferences: EntityTable<LearningPreference, 'id'>;
+  learningPreferenceState: EntityTable<LearningPreferenceState, 'id'>;
+  relabelSuggestions: EntityTable<RelabelSuggestion, 'expeditionId'>;
 };
 
 /** A user correction (docs/PLAN.md §4.3 rule 5). `targetIds` lets Forget remove entries that mention forgotten items. */
@@ -286,6 +290,8 @@ export function openTrailmapDb(name: string = DB_NAME): TrailmapDb {
     });
   });
   db.version(17).stores({ notes: null }).upgrade((tx) => unifyMyNotes(db, tx, Date.now()));
+  db.version(18).stores({ organisingPreferences: 'id, kind', learningPreferenceState: 'id', relabelSuggestions: 'expeditionId, endedAt',
+    corrections: 'id, at, *targetIds, kind' });
   // History replay and any other Visit writer use the same persistence boundary.
   db.visits.hook('creating', (_id, visit) => { visit.url = canonicalizeUrl(visit.url); });
   db.visits.hook('updating', (changes) => {

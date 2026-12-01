@@ -1,7 +1,7 @@
 import type { LlmProviderId } from '@trailmap/shared';
 import type { RequestErrorCode } from '../companion/client';
 
-export const JOB_PRIORITY = { readPage: 0, conceptResolution: 0, fieldNotes: 1, skimmedPage: 2, mergeVerdict: 3, digest: 3 } as const;
+export const JOB_PRIORITY = { readPage: 0, conceptResolution: 0, fieldNotes: 1, skimmedPage: 2, mergeVerdict: 3, digest: 3, organisingPreferences: 3 } as const;
 export type JobPriority = (typeof JOB_PRIORITY)[keyof typeof JOB_PRIORITY];
 
 export type JobPayloads = {
@@ -17,11 +17,13 @@ export type JobPayloads = {
   notes_enrichment: { expeditionId: string; stamp: number };
   /** `id` is the digest it writes; the range is fixed when the job is queued (the handler rebuilds its input from current notes). */
   weekly_digest: { id: string; kind: 'week' | 'recent'; from: number; to: number };
+  learning_preferences: Record<string, never>;
+  learning_relabels: Record<string, never>;
 };
 
 export type JobKind = keyof JobPayloads;
 export type ModelJobKind = Exclude<JobKind, 'concept_resolution' | 'thread_match'>;
-export const MODEL_JOB_KINDS = ['page_enrichment', 'expedition_wrap_up', 'field_notes', 'merge_verdict', 'living_note', 'notes_enrichment', 'weekly_digest'] as const satisfies readonly ModelJobKind[];
+export const MODEL_JOB_KINDS = ['page_enrichment', 'expedition_wrap_up', 'field_notes', 'merge_verdict', 'living_note', 'notes_enrichment', 'weekly_digest', 'learning_preferences', 'learning_relabels'] as const satisfies readonly ModelJobKind[];
 export function isModelJob(kind: unknown): kind is ModelJobKind {
   return MODEL_JOB_KINDS.some((modelKind) => modelKind === kind);
 }

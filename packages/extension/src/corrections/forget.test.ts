@@ -62,6 +62,12 @@ async function seed() {
       canonicalUrls: ['https://secret.example/s', 'https://a.example/a'] },
     { id: 'm2', at: 2, task: 'page_enrichment', canonicalUrl: 'https://a.example/a', ...sent, input: [{ role: 'user', content: 'fine' }] },
   ]);
+  // Deliberately echo forgotten text in both an active and a removed preference.
+  const sources = { expeditionIds: ['e1'], visitIds: ['s'], canonicalUrls: ['https://secret.example/s'] };
+  await db.learningPreferenceState.add({ id: 'learning', enabled: true, revision: 1, preferenceVersion: 1, processed: [] });
+  await db.organisingPreferences.bulkPut([false, true].map((removed) => ({ id: `p-${removed}`, statement: SECRET,
+    side: 'learning', kind: 'learning', basedOn: ['e1'], reclassifications: [], sources, removed: removed ? true : undefined })));
+  await db.relabelSuggestions.add({ expeditionId: 'e2', endedAt: 1, from: 'learning', side: 'non_learning', preferenceIds: ['p-false'], sources });
   await db.edges.bulkPut([
     { id: 'edge1', from: 's', to: 'a', type: 'navigated_from', weight: 1, evidence: ['s', 'a'] },
     { id: 'edge2', from: 'c1', to: 'c2', type: 'teaches', weight: 1, evidence: ['s', 'a'] },

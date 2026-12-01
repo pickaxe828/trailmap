@@ -4,6 +4,7 @@ import { openTrailmapDb } from '../db/db';
 import { startCorrections } from '../corrections/background';
 import { forgetCascade } from '../corrections/forget';
 import { startJobs } from '../jobs/background';
+import { startLearningPreferences } from '../learning-preferences/background';
 import { startPageSummary } from '../llm/background';
 import { recoverModelAttempts } from '../llm/dispatch';
 import { startSegmentation } from '../segmentation/background';
@@ -74,6 +75,7 @@ function start() {
   startThreadCorrections(pageRouter, db);
   startPageSummary(pageRouter, db, recorder, privacy.getSettings);
   startJobs(pageRouter, db, privacy.ready, privacy.getSettings);
+  startLearningPreferences(pageRouter, db, privacy.ready, privacy.getSettings);
   startVaultSync(db);
   const search = startSearch(pageRouter, db);
   startAsk(pageRouter, db, privacy.ready, privacy.getSettings, search.rank);

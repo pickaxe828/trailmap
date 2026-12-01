@@ -1,6 +1,7 @@
 import type { Expedition, Query, Thread, Visit } from '@trailmap/shared';
 import { createCorrections, type CorrectionsOptions } from '../corrections/corrections';
 import { enqueueJob, JOB_PRIORITY } from '../jobs/queue';
+import { currentRelabel, invalidateLearningSignal } from '../learning-preferences/state';
 import { enqueueThreadMatch } from '../threads/match';
 import { clearThreadJobs, newThread, readThreadMembers, refreshThread, sessionEnd, THREAD_WINDOW } from '../threads/model';
 import { notesProvenanceTables, readNotesProvenance } from '../privacy/field-notes-source';
@@ -9,12 +10,12 @@ import { planOrganisation } from './organise';
 import { dismissed, mergeSuggestionsByExpedition } from './suggestions';
 
 const noNotes = { fieldNotes: null, notesSource: undefined, unreadStops: undefined, notesWrittenAt: undefined, unseenNotes: undefined } as const;
-const noThread = { threadId: null, threadSignature: undefined, threadSuggestion: undefined } as const;
+const noThread = { threadId: null, threadJoinedAt: undefined, threadSignature: undefined, threadSuggestion: undefined } as const;
 const present = <T>(items: (T | undefined)[]) => items.filter((item): item is T => item !== undefined);
 const unique = (ids: string[]) => [...new Set(ids)].sort();
 const snapshotFields = <T extends object, K extends keyof T>(row: T, keys: readonly K[]): Pick<T, K> =>
   Object.fromEntries(keys.map((key) => [key, row[key]])) as Pick<T, K>;
-const groupingFields = ['threadId', 'threadSuggestion', 'threadAutoExcluded'] as const;
+const groupingFields = ['threadId', 'threadJoinedAt', 'threadSuggestion', 'threadAutoExcluded'] as const;
 const classificationFields = ['kind', 'kindOverride', ...Object.keys(noNotes) as (keyof typeof noNotes)[],
   ...groupingFields, 'threadSignature'] as const;
 const mergeFields = ['title', 'startedAt', 'endedAt', 'rootVisitId', 'centroid', ...classificationFields] as const;
@@ -40,7 +41,7 @@ type Undo = {
 export function createExpeditionsCorrections(options: CorrectionsOptions) {
   const { db, now, newId } = options;
   const corrections = createCorrections(options);
-  const tables = [...new Set([db.expeditions, db.threads, db.jobs, db.visits, db.queries, db.corrections, ...notesProvenanceTables(db)])];
+  const tables = [...new Set([db.expeditions, db.threads, db.jobs, db.visits, db.queries, db.corrections, db.learningPreferenceState, db.organisingPreferences, db.relabelSuggestions, ...notesProvenanceTables(db)])];
 
   async function snapshot(scope: string[], threadIds: string[], merge: boolean): Promise<Snapshot> {
     return {
@@ -119,6 +120,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     }
     // Drop the reversible payload once consumed; retain a record that this correction was undone.
     await db.corrections.update(id, { before: null, after: null });
+    if (action === 'classify') await invalidateLearningSignal(db, ({ correctionId }) => correctionId === id);
     await db.corrections.add({ id: undoId, at, kind: 'expeditions-undo', targetIds: entry.targetIds, before: id, after: null });
     return undoId;
   }
@@ -132,21 +134,27 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
     if (input.action === 'accept' || input.action === 'dismiss') {
       const { expeditionId, target } = input;
       const source = await db.expeditions.get(expeditionId);
-      const other = target.kind === 'expedition' ? await db.expeditions.get(target.id) : undefined;
-      const thread = target.kind === 'thread' ? await db.threads.get(target.id) : undefined;
-      if (!source || (!other && !thread) || dismissed(source, target, other)) return null;
-      const group = source.threadSuggestion?.kind === target.kind && source.threadSuggestion.id === target.id;
-      if (input.action === 'dismiss') {
-        if (!group && !(other && mergeSuggestionsByExpedition([source, other]).has(source.id))) return null;
+      if (!source) return null;
+      if (target.kind === 'relabel') {
+        if (!await currentRelabel(db, source, target.id, at)) return null;
+        if (input.action === 'accept') action = { action: 'classify', expeditionIds: [expeditionId], kind: target.id };
       } else {
-        if (!group || (thread && (thread.status === 'done' || thread.lastActiveAt < at - THREAD_WINDOW)) ||
-          (other && (other.threadAutoExcluded || !other.fieldNotes || sessionEnd(other) < at - THREAD_WINDOW))) return null;
-        const plan = planOrganisation(other ? [source, other] : [source],
-          thread ? { action: 'add', threadId: thread.id } : { action: 'start' });
-        if (!plan || (plan.action !== 'add' && plan.action !== 'start')) return null;
-        action = plan;
+        const other = target.kind === 'expedition' ? await db.expeditions.get(target.id) : undefined;
+        const thread = target.kind === 'thread' ? await db.threads.get(target.id) : undefined;
+        if ((!other && !thread) || dismissed(source, target, other)) return null;
+        const group = source.threadSuggestion?.kind === target.kind && source.threadSuggestion.id === target.id;
+        if (input.action === 'dismiss') {
+          if (!group && !(other && mergeSuggestionsByExpedition([source, other]).has(source.id))) return null;
+        } else {
+          if (!group || (thread && (thread.status === 'done' || thread.lastActiveAt < at - THREAD_WINDOW)) ||
+            (other && (other.threadAutoExcluded || !other.fieldNotes || sessionEnd(other) < at - THREAD_WINDOW))) return null;
+          const plan = planOrganisation(other ? [source, other] : [source],
+            thread ? { action: 'add', threadId: thread.id } : { action: 'start' });
+          if (!plan || (plan.action !== 'add' && plan.action !== 'start')) return null;
+          action = plan;
+        }
+        pair = [expeditionId, target.id];
       }
-      pair = [expeditionId, target.id];
     }
     if (action.action === 'accept') return null;
     let selected = unique(action.action === 'dismiss' ? [action.expeditionId] : action.action === 'merge'
@@ -185,6 +193,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
         ...(session.threadSuggestion?.kind === target.kind && session.threadSuggestion.id === target.id ? { threadSuggestion: undefined } : {}) });
     } else if (action.action === 'classify') {
       await clearSessionJobs(selected);
+      await invalidateLearningSignal(db, ({ expeditionId }) => selected.includes(expeditionId));
       for (const session of sessions.filter(({ id }) => selected.includes(id))) {
         const changes = { kind: action.kind, kindOverride: true,
           ...(action.kind === 'non_learning' ? { ...noNotes, ...noThread } : {}) };
@@ -199,7 +208,7 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
       if (survivor) await queueMissing(survivor, id, at);
     } else if (destination) {
       if (creating) await db.threads.add(newThread(destination, at));
-      await db.expeditions.where('id').anyOf(selected).modify({ threadId: destination, threadSuggestion: undefined, threadAutoExcluded: true });
+      await db.expeditions.where('id').anyOf(selected).modify({ threadId: destination, threadJoinedAt: at, threadSuggestion: undefined, threadAutoExcluded: true });
       await refreshThread(db, destination, at);
       for (const session of sessions) if (session.fieldNotes && !session.threadSignature) await enqueueThreadMatch(db, session, at);
     }
@@ -211,7 +220,8 @@ export function createExpeditionsCorrections(options: CorrectionsOptions) {
       sourceUrls: unique([...unread.map(({ url }) => url), ...sources.flatMap((source) => source?.canonicalUrls ?? [])]) };
     const referencedIds = before.expeditions.flatMap((session) => [
       ...(session.rootVisitId ? [session.rootVisitId] : []), ...(session.threadSuggestion ? [session.threadSuggestion.id] : []),
-      ...(session.mergeSuggestions ?? []).map(({ expeditionId }) => expeditionId), ...(session.dismissedSuggestions ?? []).map(({ id }) => id),
+      ...(session.mergeSuggestions ?? []).map(({ expeditionId }) => expeditionId),
+      ...(session.dismissedSuggestions ?? []).flatMap(({ kind, id }) => kind === 'relabel' ? [] : [id]),
     ]);
     await db.corrections.add({ id, at, kind: `expeditions-${action.action}`,
       targetIds: unique([...scope, ...threadIds, ...pair, ...before.visits.map(({ id }) => id), ...referencedIds,

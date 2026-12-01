@@ -131,7 +131,7 @@ describe('database', () => {
 
   test('has tables for domain entities, durable jobs, model dispatches and the correction log', () => {
     expect(db.tables.map((t) => t.name).sort()).toEqual([
-      'aiModeStats', 'conceptEvidence', 'conceptStars', 'concepts', 'corrections', 'digests', 'dismissedConcepts', 'edges', 'expeditions', 'highlights', 'jobs', 'modelHealth', 'pages', 'queries', 'queueHolds', 'reviewCards', 'reviewLogs', 'sentToModel', 'threadMatchRuns', 'threads', 'visits',
+      'aiModeStats', 'conceptEvidence', 'conceptStars', 'concepts', 'corrections', 'digests', 'dismissedConcepts', 'edges', 'expeditions', 'highlights', 'jobs', 'learningPreferenceState', 'modelHealth', 'organisingPreferences', 'pages', 'queries', 'queueHolds', 'relabelSuggestions', 'reviewCards', 'reviewLogs', 'sentToModel', 'threadMatchRuns', 'threads', 'visits',
     ]);
   });
 });

@@ -1,4 +1,4 @@
-import { ExpeditionKind, SuggestionTarget } from '@trailmap/shared';
+import { DismissedSuggestion, ExpeditionKind } from '@trailmap/shared';
 import { z } from 'zod';
 import type { OrganisationPlan } from './organise';
 
@@ -9,8 +9,8 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('add'), expeditionIds: ids, threadId: id }),
   z.object({ action: z.literal('merge'), intoId: id, fromIds: ids }),
   z.object({ action: z.literal('classify'), expeditionIds: ids, kind: ExpeditionKind }),
-  z.object({ action: z.literal('accept'), expeditionId: id, target: SuggestionTarget }),
-  z.object({ action: z.literal('dismiss'), expeditionId: id, target: SuggestionTarget }),
+  z.object({ action: z.literal('accept'), expeditionId: id, target: DismissedSuggestion }),
+  z.object({ action: z.literal('dismiss'), expeditionId: id, target: DismissedSuggestion }),
   z.object({ action: z.literal('undo'), correctionId: id }),
 ]);
 export type ExpeditionsAction = z.infer<typeof actionSchema> | OrganisationPlan;

@@ -8,6 +8,7 @@ import { countUnseenNotes, markNotesSeen } from './badge';
 import { NotesWrittenHooks } from './hooks';
 import { discardJobs } from '../jobs/testing';
 import type { ModelRequester } from '../llm/guarded-model-call';
+import { changeLearningPreferences } from '../learning-preferences/state';
 import { wrapUpHandlers } from './handlers';
 import { enqueueWrapUp } from './enqueue';
 
@@ -73,6 +74,41 @@ test('wrap-up stores the title, driving question and kind, then queues field not
   expect(calls).toHaveLength(1);
   expect(calls[0]!.input).toContain('Summary of v1');
   expect(calls[0]!.input).not.toContain('unread.test');
+});
+
+test('wrap-up uses active preferences only for evidence available at close', async () => {
+  const statement = 'Short comparisons without notes are Non-learning.';
+  const example = expedition({ id: 'source', startedAt: -100_000, endedAt: -50_000 });
+  const source = visit('source-visit', 'source.test', { startedAt: example.startedAt, expeditionId: example.id });
+  await db.expeditions.add(example);
+  await db.visits.add(source);
+  await db.organisingPreferences.add({ id: 'preference', kind: 'learning', statement, side: 'non_learning', basedOn: [example.id], reclassifications: [],
+    sources: { expeditionIds: [example.id], visitIds: [source.id], canonicalUrls: [source.url] } });
+
+  const run = async () => {
+    await seed({ myNotes: 'Words written after close', myNotesAt: now });
+    let sent!: { payload: Parameters<ModelRequester>[1]; sources: Parameters<ModelRequester>[2]['sources'] };
+    await queueWith(async (_db, payload, guard) => {
+      expect(await guard.allow()).toBe(true);
+      sent = { payload, sources: guard.sources };
+      return { output: wrapUp };
+    }).runNext();
+    return sent;
+  };
+  const { payload, sources } = await run();
+  expect(payload.instructions).toContain('Learning preferences');
+  expect(payload.instructions).toContain('available at close');
+  expect(JSON.parse(payload.input)).toMatchObject({ learningPreferences: [{ statement, side: 'non_learning' }],
+    atClose: { pageCount: 2, wroteNotesOrHighlight: false } });
+  expect(payload.input).not.toContain('Words written after close');
+  expect(JSON.parse(payload.input).atClose).not.toHaveProperty('followUp');
+  expect(sources.visitIds).toContain(source.id);
+
+  await changeLearningPreferences(db, { action: 'set-enabled', enabled: false });
+  const off = await run();
+  expect(off.payload.instructions).not.toContain('Learning preferences');
+  expect(off.payload.input).not.toContain(statement);
+  expect(off.sources.visitIds).not.toContain(source.id);
 });
 
 test('field notes are stored as Markdown, flagged unseen, and announced to the notes-written hook', async () => {

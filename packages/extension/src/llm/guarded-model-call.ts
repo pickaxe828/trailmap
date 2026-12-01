@@ -25,10 +25,13 @@ type Ready<R> = Extract<R, Prepared>;
 const isReady = <R extends ReadResult>(value: R): value is Ready<R> => !!value && 'input' in value;
 const isSkipped = <R extends ReadResult>(value: R): value is Extract<R, Skipped> => !!value && 'skip' in value;
 
+type ModelSpec = Omit<Parameters<ModelRequester>[1], 'input'>;
+
 type Options<R extends ReadResult> = {
   reader: SnapshotReader<R>;
   fingerprint: (prepared: Ready<R>) => string;
-  model: Omit<Parameters<ModelRequester>[1], 'input'>;
+  /** A task may tailor instructions to the same snapshot that supplied its input. */
+  model: ModelSpec | ((prepared: Ready<R>) => ModelSpec);
   request?: ModelRequester;
 };
 
@@ -57,7 +60,7 @@ async function run<R extends ReadResult>(db: TrailmapDb, options: Options<R>, ad
   if (held) return { status: 'held', reason: held.reason } as const;
   const tables = [...new Set([...reader.tables, ...(queued ? [db.jobs] : checksHold ? [db.queueHolds] : [])])];
   try {
-    const { output } = await request(db, { ...model, input: prepared.input }, {
+    const { output } = await request(db, { ...(typeof model === 'function' ? model(prepared) : model), input: prepared.input }, {
       sources: prepared.audit, jobId: queued ? admission.job.id : undefined, tables,
       // requestModel runs this inside the same transaction as the audit insert. The nested read
       // uses that snapshot (and also gives injected request adapters a transactional check).

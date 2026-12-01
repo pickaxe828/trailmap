@@ -6,6 +6,7 @@ import { CORRECTION_MESSAGE, CorrectionRequest } from '../corrections/messages';
 import { DIGEST_MESSAGE, DigestRequest } from '../digest/messages';
 import { RETRY_MODEL_JOBS, RetryModelJobsRequest } from '../jobs/messages';
 import { EXPEDITIONS_CORRECTION, expeditionsMessage } from '../expeditions/messages';
+import { LEARNING_PREFERENCES, LearningPreferencesRequest } from '../learning-preferences/messages';
 import { SUMMARIZE_PAGE, SummarizePageRequest } from '../llm/page-summary';
 import { RECORDING_MESSAGE, RecordingRequest } from '../privacy/messages';
 import { REVIEW_QUESTIONS_MESSAGE, ReviewQuestionsRequest } from '../review/messages';
@@ -28,6 +29,7 @@ export const pageRequests = {
   digest: definePageRequest({ type: DIGEST_MESSAGE, schema: DigestRequest, pages: [expeditions] }),
   review: definePageRequest({ type: REVIEW_QUESTIONS_MESSAGE, schema: ReviewQuestionsRequest, pages: ['review.html'] }),
   search: definePageRequest({ type: SEARCH_MESSAGE, schema: SearchRequest, pages: [expeditions] }),
+  learningPreferences: definePageRequest({ type: LEARNING_PREFERENCES, schema: LearningPreferencesRequest, pages: [settings] }),
   jobs: definePageRequest({ type: RETRY_MODEL_JOBS, schema: RetryModelJobsRequest, pages: [settings], allowMissingFrame: true }),
   corrections: definePageRequest({
     type: CORRECTION_MESSAGE, schema: CorrectionRequest, pages: [exactPanel, expedition], allowMissingFrame: true,
