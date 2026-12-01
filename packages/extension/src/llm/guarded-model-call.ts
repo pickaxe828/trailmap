@@ -15,7 +15,7 @@ export type SnapshotReader<T> = {
 };
 
 export function readSnapshot<T>(db: TrailmapDb, reader: SnapshotReader<T>): Promise<T> {
-  return db.transaction('r', reader.tables, () => reader.read('initial'));
+  return db.transaction('r', reader.tables, async () => await reader.read('initial'));
 }
 
 type Prepared = { input: string; audit: ModelAuditSources; localOutput?: unknown };
