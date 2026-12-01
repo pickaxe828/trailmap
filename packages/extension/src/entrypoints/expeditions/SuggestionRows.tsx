@@ -4,10 +4,11 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import type { Expedition, SuggestionTarget } from '@trailmap/shared';
+import type { Expedition, ExpeditionKind, SuggestionTarget } from '@trailmap/shared';
 import type { ReactNode, SVGProps } from 'react';
 import type { ExpeditionsAction } from '../../expeditions/messages';
 import { planOrganisation } from '../../expeditions/organise';
+import { relabelTarget } from '../../learning-preferences/state';
 import type { ThreadTarget } from '../../threads/read';
 
 // Astryx has no semantic link or merge glyphs; these are small stroke icons like TrailmapNavigation's.
@@ -22,8 +23,8 @@ function MergeIcon(props: SVGProps<SVGSVGElement>) {
   </svg>;
 }
 
-export function SuggestionRows({ expedition, group, merges, busy, run }: {
-  expedition: Expedition; group?: ThreadTarget; merges?: Expedition[];
+export function SuggestionRows({ expedition, group, merges, relabel, busy, run }: {
+  expedition: Expedition; group?: ThreadTarget; merges?: Expedition[]; relabel?: ExpeditionKind;
   busy: boolean; run: (action: ExpeditionsAction) => Promise<boolean>;
 }) {
   function row(question: string, subject: string, verb: string, glyph: typeof LinkIcon, action: ExpeditionsAction, target: SuggestionTarget): ReactNode {
@@ -45,6 +46,19 @@ export function SuggestionRows({ expedition, group, merges, busy, run }: {
     );
   }
   const rows = [];
+  if (relabel) {
+    const target = relabelTarget(relabel);
+    const label = `Mark as ${relabel === 'learning' ? 'Learning' : 'Non-learning'}?`;
+    const expeditionId = expedition.id;
+    rows.push(
+      <HStack key="relabel" role="group" aria-label={label} align="center" gap={1} wrap="wrap">
+        <Button label={label} variant="secondary" size="sm" isDisabled={busy}
+          onClick={() => void run({ action: 'accept', expeditionId, target })} />
+        <IconButton label={`Dismiss: ${label}`} icon={<Icon icon="close" />} variant="ghost" size="sm" isDisabled={busy}
+          tooltip="Dismiss" onClick={() => void run({ action: 'dismiss', expeditionId, target })} />
+      </HStack>,
+    );
+  }
   if (expedition.kind === 'unclassified') {
     const plan = planOrganisation([expedition], { action: 'classify', kind: 'learning' });
     if (plan) rows.push(

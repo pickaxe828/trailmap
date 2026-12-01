@@ -7,6 +7,7 @@ import { AI_MODE_STATS_ID } from '../../capture/ai-mode-stats';
 import { CHAT_SITE_IDS, CHAT_SITES, chatConversationSite, type ChatSite } from '../../capture/chat-sites';
 import { CompanionSetup } from '../../companion/CompanionSetup';
 import { useCompanionStatus } from '../../companion/useCompanionStatus';
+import { LearningPreferencesSettings } from '../../learning-preferences/LearningPreferencesSettings';
 import { ProviderSettings } from '../../llm/ProviderSettings';
 import { LOCAL_EMBEDDINGS_UNAVAILABLE } from '../../embeddings/messages';
 import { isFirefox } from '../../platform/browser';
@@ -25,7 +26,7 @@ import { SentToModelLog } from './SentToModelLog';
 
 const sections = [
   ['privacy', 'Privacy'], ['companion', 'Companion'], ['model-providers', 'Model providers'],
-  ['review', 'Review'], ['obsidian', 'Obsidian sync'], ['history-import', 'History import'], ['exports', 'Exports'],
+  ['learning-preferences', 'Learning preferences'], ['review', 'Review'], ['obsidian', 'Obsidian sync'], ['history-import', 'History import'], ['exports', 'Exports'],
   ['sent-to-model', 'Sent-to-model log'], ['tours', 'Tours'], ['diagnostics', 'Diagnostics'],
 ] as const;
 
@@ -116,6 +117,7 @@ export function App() {
       </VStack>
     ),
     'model-providers': <ProviderSettings companion={companion} />,
+    'learning-preferences': <LearningPreferencesSettings />,
     review: <ReviewSettingsPanel />,
     obsidian: <VaultSettings companion={companion} headingLevel={2} />,
     'history-import': <HistoryImportSettings />,

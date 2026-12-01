@@ -130,6 +130,21 @@ test('Skip all tours stops the tours of the other pages, and Settings brings the
   await expect(again.getByRole('region', { name: 'Example Concepts' }).getByText('Example', { exact: true }).first()).toBeVisible();
 });
 
+test('Settings introduces Learning preferences on the first visit to the panel', async ({ openExtensionPage }) => {
+  const page = await openExtensionPage('settings.html');
+  await page.getByRole('tab', { name: 'Learning preferences' }).click();
+  await expect(tourTitle(page, 'What Trailmap learned from you')).toBeVisible();
+  await expect(dialog(page)).toContainText('This table shows the preferences it learned');
+  await walkTour(page, [
+    ['What Trailmap learned from you', 'learning-preferences-intro'],
+    ['Choose whether to learn', 'learning-preferences-switch'],
+    ['Keep what fits', 'learning-preferences-controls'],
+  ]);
+  await page.reload();
+  await expect(page.locator('html[data-tour-decision="hidden"]')).toHaveCount(1);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test('an empty Concepts page shows a read-only Example map without saving any data', async ({ openExtensionPage }) => {
   const setup = await openExtensionPage('onboarding.html');
   const before = await dumpDatabase(setup);

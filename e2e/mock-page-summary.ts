@@ -45,6 +45,16 @@ const mock = startMockOAuth(async (request) => {
       relations: [],
     }));
   }
+  if (task === 'learning_preferences') {
+    const { reclassifications } = JSON.parse(text) as { reclassifications: { ref: string }[] };
+    return stream(JSON.stringify({ preferences: [{ statement: 'Short price comparisons without notes are Non-learning.',
+      side: 'non_learning', refs: [...reclassifications.map(({ ref }) => ref), 'unknown'] }] }));
+  }
+  if (task === 'learning_relabels') {
+    const { expeditions } = JSON.parse(text) as { expeditions: { title: string; ref: string }[] };
+    return stream(JSON.stringify({ suggestions: expeditions.filter(({ title }) => title === 'Compare hotel prices')
+      .map(({ ref }) => ({ ref, side: 'non_learning' })) }));
+  }
   if (task === 'weekly_digest') {
     // Field notes and living notes only: rank the first Expedition and thread, and name one ref that was never sent.
     const { expeditions, threads } = JSON.parse(text) as { expeditions: { ref: string }[]; threads: { ref: string }[] };

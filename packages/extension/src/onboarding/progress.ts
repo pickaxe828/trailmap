@@ -2,7 +2,7 @@
 export const TOURS_KEY = 'trailmap.tours';
 
 /** One tour per page, shown the first time the page opens. */
-export const TOUR_IDS = ['sidepanel', 'expeditions', 'expedition', 'concepts', 'thread'] as const;
+export const TOUR_IDS = ['sidepanel', 'expeditions', 'expedition', 'concepts', 'thread', 'settings'] as const;
 export type TourId = typeof TOUR_IDS[number];
 
 export type TourProgress = { seen: TourId[]; skipAll: boolean };
