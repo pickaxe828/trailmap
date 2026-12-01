@@ -86,9 +86,9 @@ Before you finish a ticket run all of: `bun run typecheck && bun run test && bun
 
 `packages/extension/src/wrapup/`: closing an Expedition queues `expedition_wrap_up` (title, driving question, Learning or Non-learning, merge suggestions), which queues `field_notes` for learning Expeditions. `trail.ts` uses the privacy Page source module to build inputs from summaries, takeaways and trail metadata, not Page text; handlers in `handlers.ts` take a `request` seam for tests. `fieldNotesWritten` (`hooks.ts`) is the "notes written" hook for later tickets. Details: `trailmap-notes/notes-13.md`.
 
-## Learning preferences
+## Organising preferences
 
-`packages/extension/src/learning-preferences/` reads Reclassifications from the Expeditions correction log. The Learning switch defaults on; guarded `learning_preferences` and `learning_relabels` jobs use rolling 24-hour attempt limits and `privacy/learning-source.ts` metadata only. Keep wrap-up advice limited to facts available at close. Relabel suggestions never write the classification: accept them through `createExpeditionsCorrections`, and store dismissals on the Expedition. Preference and suggestion rows carry the full batch's provenance for Forget, distinct from their displayed `basedOn` refs. See `trailmap-notes/notes-63.md` for timing and rebuild details.
+`packages/extension/src/learning-preferences/` reads effective Reclassifications and merge feedback from the Expeditions correction log. The shared switch defaults on. The guarded `learning_preferences` summary serves both kinds; `learning_relabels` uses Learning only. Each job has its own rolling 24-hour attempt limit. Read metadata through `privacy/learning-source.ts` and `privacy/merging-source.ts`; retain full batch provenance for Forget, separate from displayed `basedOn` refs. Wrap-up uses Learning advice with facts available at close and Merging advice only for same-day candidates. Accept relabels through `createExpeditionsCorrections` and keep dismissals on the Expedition. Timing and rebuild details: `trailmap-notes/notes-63.md` and `trailmap-notes/notes-64.md`.
 
 ## My notes
 
