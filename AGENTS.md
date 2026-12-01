@@ -136,7 +136,7 @@ Transcripts are deferred: reliable retrieval needs an official captions API or a
 
 `packages/extension/src/onboarding/`: one short react-joyride tour per page (side panel, Expeditions, Expedition, Concepts, Thread), shown the first time the page opens. `react-joyride` is pinned to 3.2.0.
 
-- `tours.ts` holds the copy and each step's `data-tour` target. Terms are introduced with their `GLOSSARY.md` definitions word for word (`GLOSSARY_TERMS`; a test compares them). Use the page names Visits, Expeditions and Concepts.
+- `tours.ts` holds the copy and each step's `data-tour` target. Introduce the relevant `GLOSSARY.md` terms in one or two short sentences addressed directly to the reader. Use the page names Visits, Expeditions and Concepts.
 - `useTour(id, { ready, empty })` is the one hook a page calls. It starts the tour once, keeps the steps whose target is visible, and returns `element` (render once) and `examples` (true while an `empty` page's tour runs). Steps are drawn by `TourTooltip` (Astryx), not joyride's own box.
 - Progress is `trailmap.tours` in `chrome.storage.local` (`progress.ts`): seen tours plus `skipAll`. The "?" button (`TourHelpButton`, in both headers) restarts the page's tour through `registry.ts`; Settings → Tours resets everything.
 - **Example content** (`examples.ts`, `ExampleExpeditions`, `ExampleConcepts`) is in memory only, labelled Example, has no links, buttons or drag, and has ids that start with `example:`. It never has a database type or a write path, so it cannot reach search, Ask, the digest, the vault, a model call, Sent-to-model or Forget. Keep it that way: never import `db/` into those files.

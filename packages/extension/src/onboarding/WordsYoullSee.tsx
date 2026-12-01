@@ -2,21 +2,19 @@ import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { GLOSSARY_TERMS } from './tours';
+import { TERM_INTROS } from './tours';
 
-const WORDS = ['Expedition', 'Trail', 'Thread', 'Concept', 'Concepts page'] as const;
-
-/** The last setup step: the five words Trailmap uses most, each with its glossary definition. */
+/** The last setup step: short introductions to the words you’ll see as you browse. */
 export function WordsYoullSee() {
   return (
     <Card padding={4}>
       <VStack as="section" aria-labelledby="words-youll-see" gap={2}>
         <Heading level={2} id="words-youll-see">Words you’ll see</Heading>
         <VStack as="ul" gap={2} className="m-0 list-none p-0">
-          {WORDS.map((word) => (
+          {Object.entries(TERM_INTROS).map(([word, intro]) => (
             <VStack as="li" key={word} gap={0}>
               <Text type="label">{word}</Text>
-              <Text type="supporting">{GLOSSARY_TERMS[word]}</Text>
+              <Text type="supporting">{intro}</Text>
             </VStack>
           ))}
         </VStack>
