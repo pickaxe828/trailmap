@@ -92,7 +92,7 @@ export function learningPreferenceHandlers(db: TrailmapDb, getSettings: () => Re
       if (result.status === 'retry') return result.retry;
       if (result.status === 'skipped') return 'discard';
       const parsed = summary.safeParse(result.output);
-      if (!parsed.success) throw new CompanionRequestError('invalid_output', 'Invalid Learning preferences.');
+      if (!parsed.success) throw new CompanionRequestError('invalid_output', 'Invalid organising preferences.');
       return result.commit(async (prepared) => {
         const { labels, merges } = resolvePreferences(parsed.data, prepared);
         const { learning, merging } = prepared;
