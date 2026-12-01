@@ -22,8 +22,8 @@ export function startCorrections(
   router.register(pageRequests.expeditions, {
     async handle({ input }) {
       const saved = await organise(input);
-      if (saved && (input.action === 'classify' || input.action === 'undo' ||
-        (input.action === 'accept' && input.target.kind === 'relabel'))) {
+      if (saved && (input.action === 'classify' || input.action === 'undo' || input.action === 'merge' ||
+        (input.action === 'dismiss' && input.target.kind === 'expedition' && input.suggestion !== 'thread') || (input.action === 'accept' && input.target.kind === 'relabel'))) {
         void scheduleLearningPreferences(db, privacy.getSettings(), Date.now()).catch(() => {});
       }
       return saved;

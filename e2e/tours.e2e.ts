@@ -130,11 +130,12 @@ test('Skip all tours stops the tours of the other pages, and Settings brings the
   await expect(again.getByRole('region', { name: 'Example Concepts' }).getByText('Example', { exact: true }).first()).toBeVisible();
 });
 
-test('Settings introduces Learning preferences on the first visit to the panel', async ({ openExtensionPage }) => {
+test('Settings introduces both organising preferences on the first visit to the panel', async ({ openExtensionPage }) => {
   const page = await openExtensionPage('settings.html');
-  await page.getByRole('tab', { name: 'Learning preferences' }).click();
+  await page.getByRole('tab', { name: 'Organising preferences' }).click();
   await expect(tourTitle(page, 'What Trailmap learned from you')).toBeVisible();
-  await expect(dialog(page)).toContainText('This table shows the preferences it learned');
+  await expect(dialog(page)).toContainText('what counts as Learning for you');
+  await expect(dialog(page)).toContainText('whether to merge two Expeditions');
   await walkTour(page, [
     ['What Trailmap learned from you', 'learning-preferences-intro'],
     ['Choose whether to learn', 'learning-preferences-switch'],

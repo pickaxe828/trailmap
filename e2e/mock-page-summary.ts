@@ -46,9 +46,13 @@ const mock = startMockOAuth(async (request) => {
     }));
   }
   if (task === 'learning_preferences') {
-    const { reclassifications } = JSON.parse(text) as { reclassifications: { ref: string }[] };
-    return stream(JSON.stringify({ preferences: [{ statement: 'Short price comparisons without notes are Non-learning.',
-      side: 'non_learning', refs: [...reclassifications.map(({ ref }) => ref), 'unknown'] }] }));
+    const { reclassifications, mergeFeedback } = JSON.parse(text) as { reclassifications: { ref: string }[]; mergeFeedback: { ref: string }[] };
+    return stream(JSON.stringify({
+      preferences: reclassifications.length ? [{ statement: 'Short price comparisons without notes are Non-learning.',
+        side: 'non_learning', refs: [...reclassifications.map(({ ref }) => ref), 'unknown'] }] : [],
+      mergingPreferences: mergeFeedback.length ? [{ statement: 'Merge follow-up reading on the same question, not just the same site.',
+        refs: [...mergeFeedback.map(({ ref }) => ref), 'unknown'] }] : [],
+    }));
   }
   if (task === 'learning_relabels') {
     const { expeditions } = JSON.parse(text) as { expeditions: { title: string; ref: string }[] };

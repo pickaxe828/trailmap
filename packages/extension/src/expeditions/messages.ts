@@ -10,7 +10,7 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('merge'), intoId: id, fromIds: ids }),
   z.object({ action: z.literal('classify'), expeditionIds: ids, kind: ExpeditionKind }),
   z.object({ action: z.literal('accept'), expeditionId: id, target: DismissedSuggestion }),
-  z.object({ action: z.literal('dismiss'), expeditionId: id, target: DismissedSuggestion }),
+  z.object({ action: z.literal('dismiss'), expeditionId: id, target: DismissedSuggestion, suggestion: z.enum(['merge', 'thread']).optional() }),
   z.object({ action: z.literal('undo'), correctionId: id }),
 ]);
 export type ExpeditionsAction = z.infer<typeof actionSchema> | OrganisationPlan;

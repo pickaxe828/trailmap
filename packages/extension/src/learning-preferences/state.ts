@@ -1,7 +1,8 @@
 import type { Expedition, ExpeditionKind } from '@trailmap/shared';
 import type { TrailmapDb } from '../db/db';
 import type { LearningPreferenceChange } from './messages';
-import type { LearningPreference, LearningPreferenceState, RelabelSuggestion } from './types';
+import { readMergeFeedback } from './merge-feedback';
+import type { LearningPreference, LearningPreferenceState, MergeFeedbackRef, OrganisingPreference, ReclassificationRef, RelabelSuggestion } from './types';
 
 export const DAY_MS = 24 * 60 * 60_000;
 export const FOLLOW_UP_MS = 7 * DAY_MS;
@@ -13,20 +14,34 @@ export async function learningState(db: TrailmapDb): Promise<LearningPreferenceS
 }
 
 export function readLearningPreferences(db: TrailmapDb) {
-  return db.transaction('r', [...preferenceTables(db), db.expeditions], async () => {
-    const [state, preferences] = await Promise.all([learningState(db), db.organisingPreferences.where('kind').equals('learning').toArray()]);
-    const byId = new Map((await db.expeditions.bulkGet([...new Set(preferences.flatMap(({ basedOn }) => basedOn))]))
-      .flatMap((row) => row ? [[row.id, row.title] as const] : []));
-    const rows = preferences.map((row) => ({ ...row, expeditions: row.basedOn.flatMap((id) => {
-      const title = byId.get(id);
-      return title === undefined ? [] : [{ id, title }];
+  return db.transaction('r', [db.expeditions, db.visits, db.corrections, ...preferenceTables(db)], async () => {
+    const [state, preferences] = await Promise.all([learningState(db), db.organisingPreferences.toArray()]);
+    const ids = [...new Set(preferences.flatMap(({ basedOn }) => basedOn))];
+    const byId = new Map((await db.expeditions.bulkGet(ids)).flatMap((row) => row ? [[row.id, { id: row.id, title: row.title }] as const] : []));
+    const missing = new Set(ids.filter((id) => !byId.has(id)));
+    if (missing.size && preferences.some(({ kind }) => kind === 'merging')) {
+      // An absorbed Expedition has no detail page. Link its original title to the surviving trail.
+      for (const { pair } of await readMergeFeedback(db, Infinity)) for (const { expedition, visitIds } of pair) {
+        if (!missing.has(expedition.id) || !visitIds?.length) continue;
+        const owners = (await db.visits.bulkGet([expedition.rootVisitId ?? '', ...visitIds]))
+          .flatMap((visit) => visit?.expeditionId ? [visit.expeditionId] : []);
+        const owner = (await db.expeditions.bulkGet(owners)).find(Boolean);
+        if (owner) {
+          byId.set(expedition.id, { id: owner.id, title: expedition.title });
+          missing.delete(expedition.id);
+        }
+      }
+    }
+    const rows = preferences.map((row) => ({ ...row, expeditions: row.basedOn.flatMap((sourceId) => {
+      const link = byId.get(sourceId);
+      return link ? [{ ...link, sourceId }] : [];
     }) }));
     return { enabled: state.enabled, active: rows.filter(({ removed }) => !removed), removed: rows.filter(({ removed }) => removed) };
   });
 }
 
-export async function preferencesChanged(db: TrailmapDb, state: LearningPreferenceState) {
-  await db.learningPreferenceState.put({ ...state, revision: state.revision + 1, preferenceVersion: state.preferenceVersion + 1 });
+export async function preferencesChanged(db: TrailmapDb, state: LearningPreferenceState, learningChanged = true) {
+  await db.learningPreferenceState.put({ ...state, revision: state.revision + 1, preferenceVersion: state.preferenceVersion + Number(learningChanged) });
 }
 
 export function changeLearningPreferences(db: TrailmapDb, change: LearningPreferenceChange) {
@@ -37,30 +52,48 @@ export function changeLearningPreferences(db: TrailmapDb, change: LearningPrefer
         await db.learningPreferenceState.put({ ...state, enabled: change.enabled, revision: state.revision + 1 });
       }
     } else if (change.action === 'reset') {
-      await db.organisingPreferences.where('kind').equals('learning').delete();
+      await db.organisingPreferences.clear();
       await db.relabelSuggestions.clear();
       // Keep the processed checkpoint: Reset all must not immediately recreate the same table.
-      await preferencesChanged(db, { ...state, rebuild: undefined });
+      await preferencesChanged(db, { ...state, rebuild: undefined, rebuildMerging: undefined });
     } else {
       const preference = await db.organisingPreferences.get(change.id);
       if (!preference || !!preference.removed === (change.action === 'remove')) return false;
       await db.organisingPreferences.put({ ...preference, removed: change.action === 'remove' ? true : undefined });
-      await preferencesChanged(db, state);
+      await preferencesChanged(db, state, preference.kind === 'learning');
     }
     return true;
   });
 }
 
-/** A changed or undone user label can no longer support preferences made from that signal. */
-export async function invalidateLearningSignal(db: TrailmapDb, invalid: (signal: LearningPreference['reclassifications'][number]) => boolean) {
-  const ids = await db.organisingPreferences.where('kind').equals('learning').filter((row) => !row.removed && row.reclassifications.some(invalid)).primaryKeys();
-  if (!ids.length) return;
+export function rebuildAfterRemoving(state: LearningPreferenceState, rows: OrganisingPreference[]) {
+  return { ...state, rebuild: rows.some(({ kind }) => kind === 'learning') ? true as const : state.rebuild,
+    rebuildMerging: rows.some(({ kind }) => kind === 'merging') ? true as const : state.rebuildMerging };
+}
+
+/** Advice can depend on any example in its prompt, not just the cited ones. */
+export async function invalidatePreferenceSignals(db: TrailmapDb, invalid: {
+  reclassification?: (signal: ReclassificationRef) => boolean;
+  merge?: (signal: MergeFeedbackRef) => boolean;
+}) {
+  const rows = await db.organisingPreferences.filter((row) =>
+    (!!invalid.reclassification && (!row.removed || row.kind === 'merging') && row.reclassifications.some(invalid.reclassification)) ||
+    (!!invalid.merge && !!row.mergeFeedbacks?.some(invalid.merge))).toArray();
+  if (!rows.length) return;
+  const ids = rows.map(({ id }) => id);
   await db.organisingPreferences.bulkDelete(ids);
   const removed = new Set(ids);
   await db.relabelSuggestions.filter(({ preferenceIds }) => preferenceIds.some((id) => removed.has(id))).delete();
   const state = await learningState(db);
-  await preferencesChanged(db, { ...state, rebuild: true, processed: state.processed.filter((signal) => !invalid(signal)) });
+  const next = rebuildAfterRemoving({ ...state,
+    processed: state.processed.filter((signal) => !invalid.reclassification?.(signal)),
+    processedMerges: state.processedMerges?.filter((signal) => !invalid.merge?.(signal)),
+  }, rows);
+  await preferencesChanged(db, next, rows.some(({ kind }) => kind === 'learning'));
 }
+
+export const invalidateLearningSignal = (db: TrailmapDb, reclassification: (signal: ReclassificationRef) => boolean) =>
+  invalidatePreferenceSignals(db, { reclassification });
 
 export function preferenceValues(preferences: LearningPreference[]) {
   return preferences.map(({ statement, side }) => ({ statement, side }));

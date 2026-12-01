@@ -26,7 +26,7 @@ const FORGET_RULES = [
   threadForgetRule, // Clear signatures before refreshing Threads and re-queuing matches.
   modelAuditForgetRule,
   correctionLogForgetRule, // Needs the final counts, including replaced jobs.
-  learningPreferenceForgetRule, // Prune processed Reclassifications after the log is repaired.
+  learningPreferenceForgetRule, // Prune processed feedback after the log is repaired.
 ];
 
 export const forgetTables = (db: TrailmapDb) => [...new Set(FORGET_RULES.flatMap((rule) => rule.tables(db)))];

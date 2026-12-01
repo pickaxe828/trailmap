@@ -25,7 +25,7 @@ The user's own rules for how Trailmap should organise their browsing, worded at 
 _Avoid_: classification rules, hints, learned rules
 
 **Merge feedback**:
-What the user did about two same-day Expeditions: accepted a suggested merge, dismissed one, or merged two that Trailmap never suggested. Undone or forgotten merge feedback no longer counts.
+What the user did about two same-day Expeditions: accepted a suggested merge, dismissed one, or merged two that Trailmap never suggested. Only one decision counts per pair. A later merge replaces a dismissal; undone or forgotten merge feedback does not count.
 
 ### Browsing
 

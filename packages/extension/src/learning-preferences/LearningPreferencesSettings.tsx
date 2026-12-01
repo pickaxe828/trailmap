@@ -16,7 +16,7 @@ import { LEARNING_PREFERENCES, type LearningPreferenceChange } from './messages'
 import { readLearningPreferences } from './state';
 
 type Row = Awaited<ReturnType<typeof readLearningPreferences>>['active'][number];
-const means = ({ side }: Row) => side === 'learning' ? 'Learning' : 'Non-learning';
+const means = (row: Row) => row.kind === 'merging' ? '—' : row.side === 'learning' ? 'Learning' : 'Non-learning';
 
 export function LearningPreferencesSettings() {
   const result = useLiveData(readLearningPreferences);
@@ -36,12 +36,12 @@ export function LearningPreferencesSettings() {
 
   const columns: TableColumn<Row>[] = [
     { key: 'statement', header: 'Preference', width: proportional(2.25) },
-    { key: 'kind', header: 'About', renderCell: () => 'Learning' },
+    { key: 'kind', header: 'About', renderCell: ({ kind }) => kind === 'learning' ? 'Learning' : 'Merging' },
     { key: 'side', header: 'Means', width: proportional(1.5), renderCell: means },
     { key: 'basedOn', header: 'Based on', width: proportional(2), renderCell: (row) => row.expeditions.length ? (
       <Collapsible defaultIsOpen={false} trigger={`${row.expeditions.length} ${row.expeditions.length === 1 ? 'Expedition' : 'Expeditions'}`}>
         <VStack gap={1}>
-          {row.expeditions.map(({ id, title }) => <Link key={id} hasUnderline href={expeditionHref(id)}>{title}</Link>)}
+          {row.expeditions.map(({ id, sourceId, title }) => <Link key={sourceId} hasUnderline href={expeditionHref(id)}>{title}</Link>)}
         </VStack>
       </Collapsible>
     ) : 'No longer available' },
@@ -59,15 +59,15 @@ export function LearningPreferencesSettings() {
         {result?.error && <Text role="alert">Could not load preferences. Try reloading Settings.</Text>}
         {result?.data && (active.length
           ? <Table data={active} columns={columns} idKey="id" density="compact" verticalAlign="top" />
-          : <Text type="supporting">No Learning preferences yet. Trailmap starts learning when you change the label on three Expeditions.</Text>)}
+          : <Text type="supporting">No preferences yet. Trailmap starts learning after three label changes or three decisions about merging Expeditions.</Text>)}
       </VStack>
-      <VStack data-tour="learn-from-reclassifications">
-        <Switch label="Learn from my reclassifications" value={enabled} isDisabled={busy || !result?.data}
-          description="Turn this off to keep your preferences without using them or reviewing recent Expeditions."
+      <VStack data-tour="learn-from-corrections">
+        <Switch label="Learn from my corrections" value={enabled} isDisabled={busy || !result?.data}
+          description="Turn this off to keep your preferences without learning new ones, applying them to wrap-ups, or reviewing recent Expeditions."
           onChange={(enabled) => void change({ action: 'set-enabled', enabled })} />
       </VStack>
       <VStack gap={2} data-tour="manage-preferences">
-        <Toolbar label="Manage Learning preferences" size="sm" startContent={
+        <Toolbar label="Manage organising preferences" size="sm" startContent={
           <Button label="Reset all" variant="destructive" size="sm" isDisabled={busy || (!active.length && !removed.length)}
             onClick={() => void change({ action: 'reset' })} />
         } />

@@ -111,6 +111,43 @@ test('wrap-up uses active preferences only for evidence available at close', asy
   expect(off.sources.visitIds).not.toContain(source.id);
 });
 
+test('wrap-up uses active Merging preferences only with same-day candidates and records their sources', async () => {
+  const statement = 'Keep different questions separate even on the same site.';
+  const candidate = expedition({ id: 'candidate', rootVisitId: 'candidate-v' });
+  const historical = expedition({ id: 'historical', rootVisitId: 'historical-v', startedAt: -172_800_000, endedAt: -172_795_000 });
+  const historicalVisit = visit('historical-v', 'earlier.test', { expeditionId: historical.id, startedAt: historical.startedAt });
+  await db.expeditions.bulkPut([candidate, historical]);
+  await db.visits.bulkPut([visit('candidate-v', 'candidate.test', { expeditionId: candidate.id }), historicalVisit]);
+  await db.organisingPreferences.put({ id: 'merge-advice', kind: 'merging', statement, basedOn: [historical.id], reclassifications: [], mergeFeedbacks: [],
+    sources: { expeditionIds: [historical.id], visitIds: [historicalVisit.id], canonicalUrls: [historicalVisit.url] } });
+  const run = async () => {
+    await seed();
+    let sent!: Parameters<ModelRequester>[1];
+    await queueWith(async (_db, payload, guard) => {
+      expect(await guard.allow()).toBe(true);
+      sent = payload;
+      return { output: wrapUp };
+    }).runNext();
+    return sent;
+  };
+  const active = await run();
+  expect(active.instructions).toContain('Merging preferences for merge_with only');
+  expect(JSON.parse(active.input)).toMatchObject({ mergingPreferences: [statement] });
+  expect((await db.expeditions.get('expedition:v1'))?.wrapUpSource?.visitIds).toContain(historicalVisit.id);
+
+  await changeLearningPreferences(db, { action: 'remove', id: 'merge-advice' });
+  const removed = await run();
+  expect(removed.instructions).not.toContain('Merging preferences');
+  expect(JSON.parse(removed.input)).not.toHaveProperty('mergingPreferences');
+  expect((await db.expeditions.get('expedition:v1'))?.wrapUpSource?.visitIds).not.toContain(historicalVisit.id);
+  await changeLearningPreferences(db, { action: 'restore', id: 'merge-advice' });
+  await changeLearningPreferences(db, { action: 'set-enabled', enabled: false });
+  expect((await run()).instructions).not.toContain('Merging preferences');
+  await changeLearningPreferences(db, { action: 'set-enabled', enabled: true });
+  await db.expeditions.delete(candidate.id);
+  expect((await run()).instructions).not.toContain('Merging preferences');
+});
+
 test('field notes are stored as Markdown, flagged unseen, and announced to the notes-written hook', async () => {
   await seed();
   const hooks = new NotesWrittenHooks();

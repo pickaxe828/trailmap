@@ -26,7 +26,7 @@ import { SentToModelLog } from './SentToModelLog';
 
 const sections = [
   ['privacy', 'Privacy'], ['companion', 'Companion'], ['model-providers', 'Model providers'],
-  ['learning-preferences', 'Learning preferences'], ['review', 'Review'], ['obsidian', 'Obsidian sync'], ['history-import', 'History import'], ['exports', 'Exports'],
+  ['learning-preferences', 'Organising preferences'], ['review', 'Review'], ['obsidian', 'Obsidian sync'], ['history-import', 'History import'], ['exports', 'Exports'],
   ['sent-to-model', 'Sent-to-model log'], ['tours', 'Tours'], ['diagnostics', 'Diagnostics'],
 ] as const;
 

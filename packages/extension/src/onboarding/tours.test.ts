@@ -12,7 +12,7 @@ describe('tour text', () => {
       expedition: [/\bTrail\b/, /\bMy notes\b/, /\bfield notes\b/i],
       concepts: [/\bConcept\b/],
       thread: [/\bThread\b/, /\bliving note\b/i],
-      settings: [/What Trailmap learned from you/, /Learning/, /Remove/, /Restore/],
+      settings: [/What Trailmap learned from you/, /Learning/, /merge two Expeditions/, /Remove/, /Restore/],
     };
     for (const id of TOUR_IDS) for (const term of terms[id]) expect(tourCopy(id)).toMatch(term);
   });
