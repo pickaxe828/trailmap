@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { buildExampleConceptMap } from './example-concept-map';
 import { EXAMPLE_CONCEPTS, EXAMPLE_EXPEDITIONS, EXAMPLE_ID_PREFIX, EXAMPLE_THREAD, EXAMPLE_TRAIL, exampleIds } from './examples';
 
 describe('example content', () => {
@@ -19,6 +20,14 @@ describe('example content', () => {
     expect(EXAMPLE_CONCEPTS.map(({ name }) => name)).toEqual(expect.arrayContaining(['CRDT', 'Tombstone']));
     const conceptIds = new Set(EXAMPLE_CONCEPTS.map(({ id }) => id));
     for (const { links } of EXAMPLE_CONCEPTS) for (const link of links) expect(conceptIds.has(link.to)).toBe(true);
+  });
+
+  test('the Example map draws the CRDT links and marks Operational Transform as only seen', () => {
+    const graph = buildExampleConceptMap();
+    expect(graph.nodes().sort()).toEqual(['example:concept-crdt', 'example:concept-ot', 'example:concept-tombstone']);
+    expect(graph.neighbors('example:concept-crdt').sort()).toEqual(['example:concept-ot', 'example:concept-tombstone']);
+    expect(graph.getNodeAttributes('example:concept-ot')).toMatchObject({ label: 'Operational Transform', strength: 'seen' });
+    expect(graph.edges().every((key) => key.startsWith(EXAMPLE_ID_PREFIX))).toBe(true);
   });
 
   test('Trail stops point at earlier stops only', () => {

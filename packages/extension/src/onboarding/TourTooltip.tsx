@@ -28,7 +28,7 @@ export function TourTooltip({ index, size, step, isLastStep, backProps, primaryP
         <Heading level={2}>{step.title}</Heading>
       </VStack>
       <Text as="p">{step.content}</Text>
-      {examples && <Text as="p" type="supporting">The cards marked Example are only for this tour. They are not saved and disappear when it ends.</Text>}
+      {examples && <Text as="p" type="supporting">Anything marked Example is here for the tour. It isn’t saved and disappears when you finish.</Text>}
       <HStack gap={2} align="center" justify="between" wrap="wrap">
         <Button label="Skip all tours" size="sm" variant="secondary" onClick={() => { skipAll(); controls.skip('button_skip'); }}
           />

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page as BrowserPage } from '@playwright/test';
+import type { Locator, Page as BrowserPage } from '@playwright/test';
 import type { Expedition } from '../packages/shared/src/domain';
 import { expect, seedCapture, test } from './fixtures';
 
@@ -35,19 +35,28 @@ async function dumpDatabase(page: BrowserPage) {
   });
 }
 
-async function screenshot(page: BrowserPage, name: string) {
+async function screenshot(page: BrowserPage, name: string, subject: BrowserPage | Locator = page) {
   if (!proofDir) return;
   // Joyride fades its tooltip in and its cut-out follows; a picture taken before that shows a bare backdrop.
   await expect(page.getByTestId('floater')).toHaveCSS('opacity', '1');
   await expect(page.getByTestId('spotlight').locator('path').nth(1)).toHaveCSS('opacity', '0');
   mkdirSync(proofDir, { recursive: true });
-  await page.screenshot({ path: join(proofDir, `${name}.png`) });
+  await subject.screenshot({ path: join(proofDir, `${name}.png`) });
 }
 
 async function finishTour(page: BrowserPage) {
   await expect(dialog(page)).toBeVisible();
   while (await dialog(page).getByRole('button', { name: 'Next' }).count()) await dialog(page).getByRole('button', { name: 'Next' }).click();
   await dialog(page).getByRole('button', { name: 'Done' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+async function walkTour(page: BrowserPage, steps: readonly (readonly [title: string, proofName: string])[]) {
+  for (const [index, [title, proofName]] of steps.entries()) {
+    await expect(tourTitle(page, title)).toBeVisible();
+    await screenshot(page, proofName);
+    await dialog(page).getByRole('button', { name: index === steps.length - 1 ? 'Done' : 'Next' }).click();
+  }
   await expect(dialog(page)).toHaveCount(0);
 }
 
@@ -64,18 +73,20 @@ test('an empty Expeditions page shows its tour with Example cards that vanish wi
   await expect(examples.getByRole('link')).toHaveCount(0);
   await expect(examples.locator('[draggable="true"]')).toHaveCount(0);
   await expect(examples.getByRole('checkbox')).toHaveCount(0);
-  await screenshot(page, 'expeditions-tour-step');
   await screenshot(page, 'expeditions-examples-light');
-
-  await dialog(page).getByRole('button', { name: 'Next' }).click();
-  await expect(tourTitle(page, 'Threads')).toBeVisible();
-  await finishTour(page);
+  await walkTour(page, [
+    ['Expeditions, by date', 'expeditions-tour-step'],
+    ['Threads', 'expeditions-threads'],
+    ['Learning and Non-learning', 'expeditions-non-learning'],
+    ['Ask your Expeditions', 'expeditions-ask'],
+    ['Weekly digest', 'expeditions-digest'],
+  ]);
 
   await expect(page.getByRole('region', { name: 'Example Expeditions' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'How do CRDTs handle deletes?' })).toHaveCount(0);
   const after = await dumpDatabase(setup);
-  expect(after).toBe(before);
-  expect(after).not.toContain('example:');
+  expect(after === before, 'IndexedDB stores stay unchanged').toBe(true);
+  expect(after.includes('example:'), 'no Example ids are saved').toBe(false);
 
   // Seen once: a reload does not bring the tour back.
   await page.reload();
@@ -117,7 +128,31 @@ test('Skip all tours stops the tours of the other pages, and Settings brings the
   const again = await openExtensionPage('concepts.html');
   await expect(tourTitle(again, 'The Concepts page')).toBeVisible();
   await expect(again.getByRole('region', { name: 'Example Concepts' }).getByText('Example', { exact: true }).first()).toBeVisible();
-  await screenshot(again, 'concepts-tour-step');
+});
+
+test('an empty Concepts page shows a read-only Example map without saving any data', async ({ openExtensionPage }) => {
+  const setup = await openExtensionPage('onboarding.html');
+  const before = await dumpDatabase(setup);
+  const page = await openExtensionPage('concepts.html');
+
+  await expect(tourTitle(page, 'The Concepts page')).toBeVisible();
+  const examples = page.getByRole('region', { name: 'Example Concepts' });
+  await expect(examples.getByText('Example', { exact: true }).first()).toBeVisible();
+  await expect(examples.locator('canvas.sigma-nodes')).toBeVisible();
+  await expect(examples.locator('canvas.sigma-edges')).toBeVisible();
+  await expect(examples.getByRole('list', { name: 'Concepts and their connections' })).toContainText('Tombstone is part of CRDT');
+  await expect(examples.getByRole('link').or(examples.getByRole('button'))).toHaveCount(0);
+  expect((await dumpDatabase(setup)).includes('example:')).toBe(false);
+  await screenshot(page, 'concepts-example-graph', examples.locator('[data-tour="concept-map"]'));
+  await walkTour(page, [
+    ['The Concepts page', 'concepts-tour-step'],
+    ['Learned, studied, seen', 'concepts-strength'],
+    ['Where did I learn this?', 'concepts-details'],
+  ]);
+  await expect(examples).toHaveCount(0);
+  const after = await dumpDatabase(setup);
+  expect(after === before, 'IndexedDB stores stay unchanged').toBe(true);
+  expect(after.includes('example:'), 'no Example ids are saved').toBe(false);
 });
 
 test('a page with real data points the tour at the real cards, with no Example content', async ({ openExtensionPage }) => {
@@ -136,7 +171,7 @@ test('a page with real data points the tour at the real cards, with no Example c
   await finishTour(page);
 });
 
-test('every other page has a tour of its own', async ({ openExtensionPage }) => {
+test('the Expedition and Thread pages each have a tour', async ({ openExtensionPage }) => {
   const setup = await openExtensionPage('onboarding.html');
   const expedition: Expedition = {
     id: 'real-tour', title: 'Logical clocks', startedAt: now + 1000, endedAt: now + 2000, centroid: null,
@@ -145,19 +180,37 @@ test('every other page has a tour of its own', async ({ openExtensionPage }) => 
   await seedCapture(setup, { expeditions: [expedition, { ...expedition, id: 'real-tour-2', title: 'Vector clocks', startedAt: now + 3000, endedAt: now + 4000 }],
     threads: [{ id: 'tour-thread', title: 'Clocks and causality', question: null, lastActiveAt: now, status: 'active', livingNote: null, centroid: null, conceptIds: [] }] });
   const expeditionPage = await openExtensionPage('expedition.html?id=real-tour');
-  await expect(tourTitle(expeditionPage, 'The Trail')).toBeVisible();
-  await screenshot(expeditionPage, 'expedition-tour-step');
-  await finishTour(expeditionPage);
+  await walkTour(expeditionPage, [
+    ['The Trail', 'expedition-tour-step'],
+    ['My notes', 'expedition-my-notes'],
+    ['Field notes', 'expedition-field-notes'],
+  ]);
 
   const thread = await openExtensionPage('thread.html?id=tour-thread');
-  await expect(tourTitle(thread, 'Sessions')).toBeVisible();
-  await screenshot(thread, 'thread-tour-step');
-  await finishTour(thread);
+  await walkTour(thread, [
+    ['Sessions', 'thread-tour-step'],
+    ['The living note', 'thread-living-note'],
+    ['Organise the Thread', 'thread-actions'],
+  ]);
+});
 
+test('the side panel tour can point at the current page, My notes and page actions', async ({ context, fixtureUrl, openExtensionPage }) => {
   const sidePanel = await openExtensionPage('sidepanel.html');
+  await sidePanel.setViewportSize({ width: 400, height: 820 });
   await expect(tourTitle(sidePanel, 'Your live Trail')).toBeVisible();
-  await screenshot(sidePanel, 'sidepanel-tour-step');
   await finishTour(sidePanel);
+
+  const article = await context.newPage();
+  await article.goto(fixtureUrl('learn.test', '/trail/article.html'));
+  await expect(sidePanel.getByRole('region', { name: 'This page' }).getByRole('textbox', { name: 'My notes' })).toBeVisible();
+  await expect(sidePanel.getByRole('button', { name: 'Star page', exact: true })).toBeVisible();
+  await sidePanel.getByRole('button', { name: 'Show this page’s tour' }).click();
+  await walkTour(sidePanel, [
+    ['Your live Trail', 'sidepanel-tour-step'],
+    ['This page', 'sidepanel-this-page'],
+    ['My notes', 'sidepanel-my-notes'],
+    ['Star, Split, Forget', 'sidepanel-page-actions'],
+  ]);
 });
 
 test('the setup screen ends with the words you will see', async ({ openExtensionPage }) => {

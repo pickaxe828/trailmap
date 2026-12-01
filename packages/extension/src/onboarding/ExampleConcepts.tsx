@@ -4,6 +4,10 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
+import { useMemo } from 'react';
+import { ConceptMap } from '../concepts/map/ConceptMap';
+import { topConceptIds } from '../concepts/map/graph';
+import { buildExampleConceptMap } from './example-concept-map';
 import { EXAMPLE_CONCEPTS } from './examples';
 
 const strengthLabel = { learned: 'Learned', studied: 'Studied', seen: 'Seen' } as const;
@@ -13,27 +17,30 @@ const strengthLabel = { learned: 'Learned', studied: 'Studied', seen: 'Seen' } a
  * touches the database, and nothing here can be opened, starred, dismissed or reviewed.
  */
 export function ExampleConcepts() {
+  const { graph, filter } = useMemo(() => {
+    const graph = buildExampleConceptMap();
+    return { graph, filter: { top: topConceptIds(graph), cutoff: 0, labelAll: true } };
+  }, []);
   const names = new Map(EXAMPLE_CONCEPTS.map(({ id, name }) => [id, name]));
   return (
     <VStack as="section" aria-label="Example Concepts" gap={4} className="lg:grid! lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <VStack gap={2} data-tour="concept-map">
-        <Text type="supporting">Sample content for the tour. It is never saved and disappears when the tour ends.</Text>
-        <Card padding={5}>
-          <VStack gap={4} as="ul" className="m-0 list-none p-0" data-tour="concept-strength">
+      <Card padding={0} data-tour="concept-map" data-example="">
+        <VStack gap={1}>
+          <HStack paddingInline={4} paddingBlockStart={3} gap={2} align="center" wrap="wrap" data-tour="concept-strength">
+            <Token label="Example" size="sm" color="blue" />
+            <Text type="supporting">Solid: learned or studied · Faded: only seen on pages</Text>
+          </HStack>
+          <ConceptMap graph={graph} filter={filter} />
+          <VStack as="ul" aria-label="Concepts and their connections" className="sr-only">
             {EXAMPLE_CONCEPTS.map(({ id, name, gloss, strength, links }) => (
-              <VStack as="li" key={id} gap={1} data-example="">
-                <HStack gap={2} align="center" wrap="wrap">
-                  <Token label="Example" size="sm" color="blue" />
-                  <Heading level={3}>{name}</Heading>
-                  <Text type="label">{strengthLabel[strength]}</Text>
-                </HStack>
-                <Text type="supporting">{gloss}</Text>
-                {links.map(({ to, relation }) => <Text key={to} type="supporting">{name} {relation} {names.get(to)}</Text>)}
+              <VStack as="li" key={id}>
+                <Text>{name} — {strengthLabel[strength]}. {gloss}</Text>
+                {links.map(({ to, relation }) => <Text key={to}>{name} {relation} {names.get(to)}</Text>)}
               </VStack>
             ))}
           </VStack>
-        </Card>
-      </VStack>
+        </VStack>
+      </Card>
       <VStack data-tour="concept-details" data-example="">
         <Card padding={5}>
           <VStack gap={2}>
