@@ -31,6 +31,8 @@ const queue = (model?: Parameters<typeof decideConceptMerges>[3]) => new JobQueu
   thread_match: async () => { throw new Error('Unexpected Thread matching'); },
   living_note: async () => { throw new Error('Unexpected living note'); },
   weekly_digest: async () => { throw new Error('Unexpected weekly digest'); },
+  learning_preferences: async () => { throw new Error('Unexpected Learning preferences'); },
+  learning_relabels: async () => { throw new Error('Unexpected relabel suggestions'); },
   notes_enrichment: async () => { throw new Error('Unexpected notes enrichment'); },
   concept_resolution: resolveConcepts(db, embedder, () => now),
   merge_verdict: decideConceptMerges(db, () => ({ paused: false, skippedHosts: [] }), () => now, model),

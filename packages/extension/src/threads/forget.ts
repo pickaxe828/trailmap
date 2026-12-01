@@ -42,8 +42,8 @@ export const threadForgetRule: ForgetRule = {
       (suggestion.kind === 'thread' ? threadIds.has(suggestion.id) : expeditions.affectedIds.has(suggestion.id)))
       .modify({ threadSuggestion: undefined });
 
-    const dismissalRemoved = ({ kind, id }: { kind: 'expedition' | 'thread'; id: string }) => kind === 'expedition'
-      ? removedNodeIds.has(id) : threadIds.has(id) && !survivingThreads.has(id);
+    const dismissalRemoved = ({ kind, id }: { kind: 'expedition' | 'thread' | 'relabel'; id: string }) => kind === 'expedition'
+      ? removedNodeIds.has(id) : kind === 'thread' && threadIds.has(id) && !survivingThreads.has(id);
     await db.expeditions.filter(({ dismissedSuggestions }) => !!dismissedSuggestions?.some(dismissalRemoved))
       .modify((session) => {
         session.dismissedSuggestions = session.dismissedSuggestions?.filter((entry) => !dismissalRemoved(entry));

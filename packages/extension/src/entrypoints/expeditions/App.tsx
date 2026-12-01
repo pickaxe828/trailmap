@@ -3,6 +3,7 @@ import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
+import { Link } from '@astryxdesign/core/Link';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
@@ -18,6 +19,7 @@ import { planOrganisation, type OrganisationPlan } from '../../expeditions/organ
 import { readRecentChanges } from '../../expeditions/recent';
 import { expeditionsDateSections, type ExpeditionsDateSection } from '../../expeditions/sections';
 import { useExpeditionsCorrection } from '../../expeditions/useExpeditionsCorrection';
+import { readRelabelSuggestions } from '../../learning-preferences/state';
 import { sessionEnd } from '../../threads/model';
 import { expeditionsCardTime, readExpeditionsResearch } from '../../threads/read';
 import { ExampleExpeditions } from '../../onboarding/ExampleExpeditions';
@@ -72,6 +74,7 @@ export function App() {
   const sections = useMemo(() => expeditionsDateSections(result?.data?.items ?? [], expeditionsCardTime,
     result?.data?.nonLearning ?? [], sessionEnd, Date.now(), localTimeZone()), [result?.data]);
   const recent = useLiveData(readRecentChanges)?.data ?? [];
+  const relabels = useLiveData(readRelabelSuggestions)?.data;
   const digestResult = useLiveData(readDigestPanel);
   const digest = digestResult?.data;
   const digestLoaded = digestResult !== undefined;
@@ -137,9 +140,21 @@ export function App() {
     return <OrganiseCard key={expedition.id} tour="expedition-card" id={expedition.id} title={expedition.title} href={expeditionHref(expedition.id)} {...cardInteraction}
       checked={selection.includes(expedition.id)} canDrag={expedition.endedAt !== null}
       dropChoices={(source) => dropChoices(source, [expedition])}
-      suggestions={<SuggestionRows expedition={expedition} group={suggestion} merges={merges?.get(expedition.id)} busy={busy} run={run} />}>
+      suggestions={<SuggestionRows expedition={expedition} group={suggestion} merges={merges?.get(expedition.id)}
+        relabel={relabels?.get(expedition.id)} busy={busy} run={run} />}>
       <ExpeditionCardContent expedition={expedition} noted={!!noted?.has(expedition.id)} />
     </OrganiseCard>;
+  }
+
+  function threadRelabelRows(members: Expedition[]) {
+    const rows = members.flatMap((expedition) => {
+      const relabel = relabels?.get(expedition.id);
+      return relabel ? [<VStack key={expedition.id} gap={1}>
+        <Link hasUnderline href={expeditionHref(expedition.id)}>{expedition.title}</Link>
+        <SuggestionRows expedition={expedition} relabel={relabel} busy={busy} run={run} />
+      </VStack>] : [];
+    });
+    return rows.length ? <VStack gap={2}>{rows}</VStack> : undefined;
   }
 
   return (
@@ -180,7 +195,8 @@ export function App() {
               renderCard={(item) => item.kind === 'expedition' ? expeditionCard(item.expedition, item.suggestion) : (
                 <OrganiseCard key={item.thread.id} tour="thread-card" id={item.thread.id} title={item.thread.title} href={threadHref(item.thread.id)} {...cardInteraction}
                   checked={selection.includes(item.thread.id)} canDrag={false}
-                  dropChoices={(source) => dropChoices(source, item.members, item.thread.id)}>
+                  dropChoices={(source) => dropChoices(source, item.members, item.thread.id)}
+                  suggestions={threadRelabelRows(item.members)}>
                   <ThreadCardContent thread={item.thread} count={item.members.length} />
                 </OrganiseCard>
               )} />)}

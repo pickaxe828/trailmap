@@ -5,8 +5,8 @@ import type { ThreadAction, ThreadActionResult } from './messages';
 import { isClosedLearning, newThread, readThreadMembers, refreshThread, sessionEnd, THREAD_WINDOW } from './model';
 
 export function createThreadCorrections({ db, now, newId }: CorrectionsOptions) {
-  const assign = (ids: string[], threadId: string | null) => db.expeditions.where('id').anyOf(ids)
-    .modify({ threadId, threadSuggestion: undefined, threadAutoExcluded: true });
+  const assign = (ids: string[], threadId: string | null, at: number) => db.expeditions.where('id').anyOf(ids)
+    .modify({ threadId, threadJoinedAt: threadId ? at : undefined, threadSuggestion: undefined, threadAutoExcluded: true });
   const membership = async (ids: string[]) => Object.fromEntries((await db.expeditions.bulkGet(ids))
     .flatMap((session) => session ? [[session.id, session.threadId]] : []));
 
@@ -36,7 +36,7 @@ export function createThreadCorrections({ db, now, newId }: CorrectionsOptions) 
         const ids = [...new Set([session.id, ...(other ? [other.id] : []), ...previousMembers.map(({ id }) => id)])];
         const before = await membership(ids);
         const threadId = thread?.id ?? await create();
-        await assign([session.id, ...(other ? [other.id] : [])], threadId);
+        await assign([session.id, ...(other ? [other.id] : [])], threadId, at);
         if (session.threadId) await refreshThread(db, session.threadId, at, true);
         await refreshThread(db, threadId, at);
         for (const member of [session, other]) {
@@ -66,7 +66,7 @@ export function createThreadCorrections({ db, now, newId }: CorrectionsOptions) 
         case 'detach': {
           if (!ids.includes(input.expeditionId)) return null;
           const before = await membership(ids);
-          await assign([input.expeditionId], null);
+          await assign([input.expeditionId], null, at);
           await refreshThread(db, threadId, at, true);
           await log([threadId, ...ids], before, await membership(ids));
           return { threadId: members.length > 2 ? threadId : null };
@@ -76,7 +76,7 @@ export function createThreadCorrections({ db, now, newId }: CorrectionsOptions) 
           const moved = (await readThreadMembers(db, input.sourceId)).map(({ id }) => id);
           if (!moved.length) return null;
           const before = await membership([...ids, ...moved]);
-          await assign(moved, threadId);
+          await assign(moved, threadId, at);
           await refreshThread(db, input.sourceId, at, true);
           await refreshThread(db, threadId, at);
           await log([threadId, input.sourceId, ...ids, ...moved], before, await membership([...ids, ...moved]));
@@ -87,7 +87,7 @@ export function createThreadCorrections({ db, now, newId }: CorrectionsOptions) 
           if (moved.length < 2 || moved.length >= ids.length || moved.some((id) => !ids.includes(id))) return null;
           const before = await membership(ids);
           const newThreadId = await create();
-          await assign(moved, newThreadId);
+          await assign(moved, newThreadId, at);
           await refreshThread(db, threadId, at, true);
           await refreshThread(db, newThreadId, at);
           await log([threadId, newThreadId, ...ids], before, await membership(ids));

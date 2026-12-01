@@ -57,6 +57,14 @@ export const tourSteps: Record<TourId, readonly TourStepCopy[]> = {
     { target: 'concept-details', title: 'Where did I learn this?',
       body: 'Pick a Concept to see where you learned about it. If it doesn’t belong, choose “I didn’t learn this” to hide it without deleting the evidence.' },
   ],
+  settings: [
+    { target: 'learned-preferences', title: 'What Trailmap learned from you',
+      body: 'When you change an Expedition’s label, you teach Trailmap what counts as Learning for you. This table shows the preferences it learned and the Expeditions they came from.' },
+    { target: 'learn-from-reclassifications', title: 'Choose whether to learn',
+      body: 'You can turn this off at any time. Your preferences stay here, but Trailmap stops using them.' },
+    { target: 'manage-preferences', title: 'Keep what fits',
+      body: 'Use Remove if a preference doesn’t fit how you browse. You can find it under Removed and choose Restore if you change your mind.' },
+  ],
   thread: [
     { target: 'thread-sessions', title: 'Sessions',
       body: 'See the Learning Expeditions you made while exploring this topic. Your Thread keeps them together, even across days.' },

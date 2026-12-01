@@ -10,6 +10,8 @@ export const MODEL_JOB_LABELS: Record<ModelJobKind, string> = {
   living_note: 'Living notes',
   notes_enrichment: 'My notes',
   weekly_digest: 'Weekly digest',
+  learning_preferences: 'Learning preferences',
+  learning_relabels: 'Expedition relabel suggestions',
 };
 
 export function modelTaskLabel(task: string) {

@@ -31,6 +31,7 @@ type RouteCase = {
   newPages?: readonly string[];
 };
 const cases: RouteCase[] = [
+  { route: 'learningPreferences', input: message('trailmap.learningPreferences', { action: 'reset' }), id: 'own', frame: 'top', oldPages: [settings], url: 'suffix' },
   { route: 'ask', input: message('trailmap.ask', { question: 'A question?' }), id: 'own', frame: 'top', oldPages: [expeditions], url: 'suffix' },
   { route: 'digest', input: message('trailmap.digest.generate'), id: 'own', frame: 'top', oldPages: [expeditions], url: 'suffix' },
   { route: 'review', input: message('trailmap.review.questions', { conceptIds: ['concept'] }), id: 'own', frame: 'top', oldPages: [review], url: 'suffix' },
@@ -49,6 +50,7 @@ const cases: RouteCase[] = [
     organise('start', { expeditionIds: ['e'] }), organise('add', { expeditionIds: ['e'], threadId: 't' }),
     organise('merge', { intoId: 'e', fromIds: ['f'] }), organise('accept', { expeditionId: 'e', target: { kind: 'thread', id: 't' } }),
     organise('dismiss', { expeditionId: 'e', target: { kind: 'thread', id: 't' } }),
+    organise('accept', { expeditionId: 'e', target: { kind: 'relabel', id: 'learning' } }),
   ].map((input): RouteCase => ({ route: 'expeditions', input, id: 'unchecked', frame: 'unchecked', oldPages: [expeditions], url: 'parsed' })),
   ...[organise('classify', { expeditionIds: ['e'], kind: 'learning' }), organise('undo', { correctionId: 'c' })]
     .map((input): RouteCase => ({ route: 'expeditions', input, id: 'unchecked', frame: 'unchecked', oldPages: [expeditions, expedition], url: 'parsed' })),

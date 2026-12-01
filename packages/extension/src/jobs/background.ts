@@ -7,6 +7,7 @@ import type { TrailmapDb } from '../db/db';
 import { getEmbedder } from '../embeddings/background';
 import { writeDigest } from '../digest/handler';
 import { enrichPage } from '../enrichment/handler';
+import { learningPreferenceHandlers } from '../learning-preferences/handlers';
 import { onModelRoutesChanged, readModelRoutes } from '../llm/settings';
 import { usesMyNotes, type RecordingSettings } from '../privacy/policy';
 import { RECORDING_SETTINGS_KEY } from '../privacy/settings';
@@ -36,6 +37,7 @@ export function startJobs(router: PageRouter, db: TrailmapDb, ready: Promise<voi
     living_note: updateLivingNote(db, getSettings),
     notes_enrichment: enrichNotes(db, getSettings, getEmbedder()),
     weekly_digest: writeDigest(db, getSettings),
+    ...learningPreferenceHandlers(db, getSettings),
   }, [db.pages, db.expeditions, db.visits, db.concepts, db.conceptEvidence, db.edges, db.threads, db.highlights, db.queries, db.threadMatchRuns, db.dismissedConcepts, db.digests]);
   const client = getCompanionClient();
   let pumping = false;

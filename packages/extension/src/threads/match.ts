@@ -153,9 +153,9 @@ export function matchThread(db: TrailmapDb, embedder: Embedder, now: () => numbe
         const threadId = best.target.kind === 'thread' ? best.target.id : `thread:${crypto.randomUUID()}`;
         if (best.target.kind === 'expedition') {
           await db.threads.add(newThread(threadId, at));
-          await db.expeditions.update(best.target.id, { threadId, threadSuggestion: undefined });
+          await db.expeditions.update(best.target.id, { threadId, threadJoinedAt: at, threadSuggestion: undefined });
         }
-        await db.expeditions.update(expeditionId, { threadId });
+        await db.expeditions.update(expeditionId, { threadId, threadJoinedAt: at });
         await refreshThread(db, threadId, at);
       }
     } };

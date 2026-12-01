@@ -175,7 +175,7 @@ export function createCorrections({ db, now, newId }: CorrectionsOptions) {
         await db.expeditions.delete(fromId);
         await repairExpedition(db, intoId);
         const merged = await db.expeditions.get(intoId);
-        if (merged?.threadId && merged.endedAt === null) await db.expeditions.update(intoId, { threadId: null });
+        if (merged?.threadId && merged.endedAt === null) await db.expeditions.update(intoId, { threadId: null, threadJoinedAt: undefined });
         await refreshEditedSessions(db, [into, from], now());
         if (log) await logEntry('merge', [intoId, fromId, ...ids],
           { visits: before, intoId, fromId, fromTitle: from.title }, { visits: await membership(ids) });

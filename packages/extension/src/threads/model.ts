@@ -37,7 +37,7 @@ export async function refreshThread(db: TrailmapDb, id: string, at: number, rese
   const [thread, members] = await Promise.all([db.threads.get(id), readThreadMembers(db, id)]);
   if (!thread) return;
   if (members.length < 2) {
-    await db.expeditions.where('threadId').equals(id).modify({ threadId: null, threadSuggestion: undefined });
+    await db.expeditions.where('threadId').equals(id).modify({ threadId: null, threadJoinedAt: undefined, threadSuggestion: undefined });
     await db.threads.delete(id);
     await clearThreadJobs(db, id);
     return;

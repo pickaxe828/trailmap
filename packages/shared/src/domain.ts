@@ -133,6 +133,8 @@ export type MergeSuggestion = z.infer<typeof MergeSuggestion>;
 
 export const SuggestionTarget = z.object({ kind: z.enum(['thread', 'expedition']), id: z.string() });
 export type SuggestionTarget = z.infer<typeof SuggestionTarget>;
+export const DismissedSuggestion = SuggestionTarget.or(z.object({ kind: z.literal('relabel'), id: ExpeditionKind }));
+export type DismissedSuggestion = z.infer<typeof DismissedSuggestion>;
 
 export const Expedition = z.object({
   id: z.string(),
@@ -150,8 +152,9 @@ export const Expedition = z.object({
   myNotes: z.string().optional(), // The user's own Markdown, kept beside the generated fieldNotes. Never regenerated.
   myNotesAt: z.number().optional(), // When My notes last changed.
   threadId: z.string().nullable(),
+  threadJoinedAt: z.number().optional(),
   threadSuggestion: SuggestionTarget.optional(),
-  dismissedSuggestions: z.array(SuggestionTarget).optional(),
+  dismissedSuggestions: z.array(DismissedSuggestion).optional(),
   threadSignature: z.object({ vector: z.instanceof(Int8Array), conceptIds: z.array(z.string()), descriptionHash: z.string().optional() }).optional(),
   threadAutoExcluded: z.boolean().optional(),
   wrappedUpAt: z.number().optional(), // The wrap-up pass (title, question, kind) committed.

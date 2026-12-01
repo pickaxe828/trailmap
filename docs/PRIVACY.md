@@ -16,6 +16,7 @@ Visits, Expeditions and Concepts are local views of these records and the inform
 WHEN DATA LEAVES YOUR COMPUTER
 
 1. AI notes (optional). If you connect a model provider in Trailmap's local companion program, Trailmap sends the text needed for each task (page text, your notes, concepts) to the provider you chose: OpenAI (Sign in with ChatGPT), Anthropic (your API key) or Ollama running on your own computer. Every request is listed in Settings, Sent to model. The provider's own privacy policy applies to what it receives. With no provider connected, nothing is sent.
+   If “Learn from my reclassifications” is on, Trailmap can send your Expedition label changes and previous preferences to learn what counts as Learning, and check recent Expeditions for suggested label changes. Both requests may include titles, driving questions, sites, activity counts and whether you took notes or followed up, but no Page, Highlight or My notes text.
 2. The embedding model. The first time it is needed, Trailmap downloads the MiniLM model files from Hugging Face. Only the download request is sent, never your data.
 3. Pages you are already viewing. To read a PDF or a YouTube video's description, Trailmap requests the same address again from the site you are on. In Firefox it may also request that site's icon.
 
