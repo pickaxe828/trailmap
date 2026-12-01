@@ -35,7 +35,7 @@ export function LearningPreferencesSettings() {
   }
 
   const columns: TableColumn<Row>[] = [
-    { key: 'statement', header: 'Preference', width: proportional(3) },
+    { key: 'statement', header: 'Preference', width: proportional(2.25) },
     { key: 'kind', header: 'About', renderCell: () => 'Learning' },
     { key: 'side', header: 'Means', width: proportional(1.5), renderCell: means },
     { key: 'basedOn', header: 'Based on', width: proportional(2), renderCell: (row) => row.expeditions.length ? (
