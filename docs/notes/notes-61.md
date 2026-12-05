@@ -1,0 +1,6 @@
+# Ticket 61: side-panel Visit nesting (#134)
+
+- Astryx `TreeList` already exposes named `treeitem`s with `aria-level`; its child `group` lives inside the parent row. `e2e/navigation.e2e.ts:62` waits for Trail start at level 1, then waits for Trail article at level 2 scoped inside that parent. Use a name prefix: the live `You are here` marker can be part of the accessible name. The locator follows the Visit when it moves from Today to an Expedition; no separate database wait, CSS selector, bounding box, or product change is needed.
+- Audited `boundingBox()` in `e2e/`. The Journal, Expedition, Trail, app-shell, and title-fit tests need actual geometry. They now retry the measurement and layout assertions together with `expect(...).toPass()`, checking for missing boxes first. Keep actions outside the retry callback.
+- Original null-box failure was reported in CI run `46474470766`; it did not reproduce in 12 local baseline runs. `bunx playwright test --config e2e/playwright.config.ts e2e/navigation.e2e.ts:62 --repeat-each 30 --trace retain-on-failure` passed 30/30 with the fix. The full check passed twice: typecheck, 882 unit tests, both builds, 126 Chromium E2Es; the opt-in real MiniLM test skipped. Removed the ticket's isolated temporary root and `test-results/`.
+- PR: https://github.com/pickaxe828/trailmap/pull/146.

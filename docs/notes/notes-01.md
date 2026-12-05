@@ -1,0 +1,67 @@
+# Notes from ticket 01 (scaffold, E2E harness)
+
+Repo conventions live in `AGENTS.md` at the repo root. This file is the "why" and the gotchas.
+
+## Layout and scripts
+
+- Bun workspace: `packages/extension` (WXT), `packages/companion`, `packages/shared`; E2E in `e2e/`.
+- Root scripts: `typecheck`, `test`, `build`, `build:companion`, `e2e`, `dev`, `astryx`.
+- `bun run e2e` does **not** build. Run `bun run build` first (CI does).
+- Dependencies are pinned exactly. Versions chosen are the newest at least ~3 weeks old on 2026-11-25: wxt 0.21.5, react 19.2.9, Astryx 0.7.7 (core/theme/cli), tailwind 4.3.4, dexie 4.4.7, zod 4.6.7, @playwright/test 1.64.1, typescript 7.0.2, bun 1.4.2.
+- Playwright 1.64.1 was chosen on purpose: its Chromium revision is 1248, which is already in `~/Library/Caches/ms-playwright` (1.65.x wants 1255 and would trigger a download).
+
+## E2E harness (e2e/fixtures.ts)
+
+- **Loading the extension.** `chromium.launchPersistentContext('', { channel: 'chromium', headless: true, args: ['--disable-extensions-except=<dir>', '--load-extension=<dir>', ...] })`. Extensions need a persistent context. `channel: 'chromium'` selects the full Chromium in "new headless" mode; the default headless shell (`chromium_headless_shell-*`) cannot load extensions. `<dir>` is `packages/extension/.output/chrome-mv3`.
+- **Extension ID.** Taken from the service worker URL (`context.serviceWorkers()` or `waitForEvent('serviceworker')`). The fixture `extensionId` therefore also proves the manifest `key` works: a test asserts it equals `EXTENSION_ID`.
+- **Opening extension pages.** `openExtensionPage('sidepanel.html')` = `newPage()` + `goto('chrome-extension://<id>/sidepanel.html')`. The real side panel UI (`chrome.sidePanel`) can't be driven headless, so the side panel is tested as a normal tab. It is the same HTML.
+- **Fake hostnames.** `--host-resolver-rules=MAP *.test 127.0.0.1`. Any `*.test` host resolves to the fixture server (port 4173), so pages are at `http://learn.test:4173/...`. Do not use `localhost`: a later ticket's privacy deny-list will skip it. The host-resolver rule only affects DNS; the port stays in the URL. The server ignores the Host header, so add hostnames freely (`FAKE_HOSTS` in `e2e/constants.ts`).
+- **Fixture server** is `e2e/fixture-server.ts` (Bun.serve), started by Playwright's `webServer` config as a separate process. Reason: `bunx playwright` runs the test runner under **Node**, where `Bun.serve` doesn't exist. Consequences:
+  - Test files, `fixtures.ts` and `constants.ts` must be Node-compatible (no `Bun.*`, no `import.meta.dir`; use `fileURLToPath(new URL('.', import.meta.url))`).
+  - `webServer.command` runs with cwd = the config's folder (`e2e/`), so it is `bun fixture-server.ts`, not `bun e2e/fixture-server.ts`.
+  - Locally the server is reused if already running (`reuseExistingServer`); in CI it always starts fresh.
+- **Dev tip.** If a later ticket needs a mock companion for E2E, start another Bun.serve process the same way (`webServer` accepts an array) or spawn it from a fixture.
+- `workers: 1`: each test launches its own browser; the first launch takes a few seconds (cold profile), later ones ~1 s.
+- Tests that need a real service-worker event (alarms, webNavigation) can use `context.serviceWorkers()[0].evaluate(...)` to call `chrome.*` APIs inside the extension.
+- On install, the background opens the onboarding tab, so every test context starts with an extra `onboarding.html` page open. Tests that count pages should account for it.
+
+## Database (packages/extension/src/db)
+
+- Dexie 4. One table per §3 entity (`visits`, `pages`, `queries`, `expeditions`, `threads`, `concepts`, `edges`, `highlights`, `notes`). Schema is `version(1)`; add `version(2)` for changes, never edit v1.
+- `Highlight` and `Note` fields were not specified in §3 beyond "text the user selected or copied, plus optional manual notes on any node". I chose: `Highlight { id, visitId, text, at, source: 'selection'|'copy' }`, `Note { id, nodeId, text, at }`. Change them freely in the ticket that first uses them (with a `version(2)`).
+- `Page` keys on `canonicalUrl`. Embeddings are `Int8Array | null` (PLAN §6: int8 vectors).
+- **bun test + Dexie:** `import 'fake-indexeddb/auto'` at the top of a test file is **not enough**: Dexie captures the IndexedDB globals when it is first evaluated and the import order didn't hold. `bunfig.toml` preloads `test-setup.ts` instead. Each test uses a unique DB name and deletes it afterwards.
+
+## WXT gotchas
+
+- `srcDir: 'src'`, so entrypoints are `src/entrypoints/<name>/index.html` (+ `main.tsx`). WXT infers the `side_panel` manifest entry from the `sidepanel` entrypoint folder; `permissions` still need `sidePanel` listed (and are).
+- `wxt prepare` runs as each workspace's `prepare` script during `bun install` and **fails if there are no entrypoints**. Fine now; matters only if you ever delete them all.
+- WXT auto-imports (`defineBackground`) are declared in `.wxt/` (gitignored, generated by `prepare`). Typecheck after a fresh clone only works after `bun install` has run `prepare`.
+- The extension `tsconfig.json` has `types: ["bun","chrome"]`. Overriding `types` drops `@types/chrome` unless it's listed.
+- `vite` isn't a direct dependency (WXT brings it), so `import type { Plugin } from 'vite'` doesn't resolve under TS. The inline Vite plugin in `wxt.config.ts` is therefore untyped on purpose.
+- The manifest `key` lives in `packages/extension/extension-key.ts` (plain TS, no WXT imports) so unit tests and E2E can import it.
+
+## Astryx gotchas
+
+- **Project root.** Astryx is a dependency of `packages/extension`, so the Astryx CLI only treats that folder as "the project". At the repo root `bunx astryx` falls back to the global CLI (0.7.17, "outside a project"). Use `bun run astryx <cmd>` (does `cd packages/extension`). I tried making the repo root a project by adding the CLI there; `astryx doctor` then fails ("core not resolvable"), so I reverted.
+- `astryx init` writes `AGENTS.md`/`.claude/CLAUDE.md` into `packages/extension`. I moved the `<!-- ASTRYX:START -->` block into the root `AGENTS.md` (outside it: our Conventions). Root `CLAUDE.md` is just `@AGENTS.md`. After an Astryx upgrade, re-run init and re-copy the block (instructions in AGENTS.md).
+- `astryx theme add neutral` generates `src/astryx-themes.ts` (do not edit). It imports `fonts.css`, which is a **Google Fonts `@import`**, i.e. a request to Google from every extension page. `wxt.config.ts` has a tiny Vite plugin that resolves `@astryxdesign/theme-*/fonts.css` to an empty stylesheet (theme falls back to the system font stack), and an E2E test asserts extension pages request nothing outside `chrome-extension://`. `astryx doctor` still warns "External font imports prevent proof for neutral: Figtree": expected. If we want Figtree later, bundle the font files locally.
+- `astryx doctor --built` also warns that `src/ui/mount.tsx` "imports the stylesheet ./globals.css". Unavoidable: that file is Astryx's own documented Tailwind recipe (layer order, Tailwind imports, theme imports). Keep it as the only CSS file.
+- **No StyleX compiler needed.** Astryx ships prebuilt CSS (`astryx.css`); only the page *templates* (`astryx template ...`) use `stylex.create()` and would need `@stylexjs/unplugin`. The scaffold uses components only (VStack, HStack, Heading, Text, StatusDot). If a later ticket scaffolds a template, add `@stylexjs/unplugin` to the Vite plugins and see `astryx docs styling-overview`. Templates also want `@heroicons/react`.
+- **Dark mode** is `<Theme mode="system">` (the default): it uses CSS `light-dark()` tokens and `color-scheme: light dark`, so it does **not** set `data-theme` on `<html>` (only `data-astryx-theme`). The E2E test compares the heading's computed colour under `page.emulateMedia({ colorScheme })`.
+- Component prop names differ from other libraries: `label` for buttons/badges, `isX`/`hasX` booleans, `gap={2}` as a number. Run `bun run astryx component <Name>` before using one.
+- Components render stable classes like `.astryx-heading`, `.astryx-status-dot`, which E2E uses to assert "this is Astryx content" in addition to role/text queries.
+
+## Tailwind v4
+
+- `@tailwindcss/vite` is added in `wxt.config.ts`. `src/ui/globals.css` must start with the `@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;` line and must be the **first** CSS imported by each page (`mount.tsx` does `import './globals.css'` before everything else). If a page imports Astryx CSS first, layer order silently flips.
+- Because every page goes through `ui/mount.tsx`, a new page = `index.html` + `main.tsx` calling `mount(<App />)`.
+
+## Extension ID and key
+
+- ID: `boahmdajmiicaicaopfgkcdaahidmalm`. Private key at `~/.trailmap/extension-key.pem` (mode 600) on the dev machine, **not in git or in this notes folder**. Re-deriving: `openssl rsa -in key.pem -pubout -outform DER | openssl dgst -sha256 -binary | head -c16 | xxd -p | tr 0-9a-f a-p`. The unit test `extension-id.test.ts` does the same in TS.
+- The companion's Native Messaging manifest (M0.5) should use `chrome-extension://boahmdajmiicaicaopfgkcdaahidmalm/` as its allowed origin.
+
+## Companion
+
+- `packages/companion` only has a `handleMessage` that validates against `CompanionRequest` and answers `companion.hello`, plus a `main.ts` that prints the version for `--version`. The Native Messaging stdin/stdout loop is M0.5. `bun run build:companion` produces `packages/companion/dist/trailmap-companion` (gitignored via `dist/`).

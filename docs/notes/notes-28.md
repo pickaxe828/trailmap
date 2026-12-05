@@ -1,0 +1,8 @@
+# Notes from ticket 28 (thread matching misses related expeditions)
+
+- **Root cause:** real MiniLM-L6 cosine for two same-topic sessions is 0.30–0.62 ("epaxial musculature" vs "back muscle group" ≈ 0.62, one shared concept). The suggestion band needed 0.72 (or 0.60 + 2 shared concepts), so it was never reached; unit tests used hand-made vectors that hid this. Unrelated pairs are under 0.30. Also found: a stored `threadSignature` was never refreshed (stale if concepts resolved late or notes changed), and `thread_match` could run before `concept_resolution` finished.
+- **Fixtures:** `threads/fixtures/expeditions.ts` (labelled by `topic`) + `embeddings.json` (int8 base64 vectors and the exact description text). Recording needs the network once: `cd packages/extension && bun scripts/record-thread-fixtures.ts` (model cached in `$TMPDIR/trailmap-minilm-cache`). Never run in tests. `fixtures.test.ts` checks the recorded text still equals `buildDescription` output.
+- **Diagnostics:** Dexie v12 `threadMatchRuns` (key `expeditionId`, index `at`), written by the handler (waiting/embedder runs directly, others inside the commit; `threadMatchRuns` is in `jobs/background.ts` result tables). Titles are looked up live when shown. `useJournalData` needs a stable function reference (a fresh arrow each render resubscribes forever and shows "Loading").
+- **E2E fake embedder** now maps muscle/epaxial text to vectors ~0.71 apart (suggestion band, not auto-join).
+- Waiting on concepts is capped at 15 minutes after `notesWrittenAt`, so a model usage-limit hold on a page cannot block matching indefinitely.
+- Out of scope, not done: the selection-mode chip from #59 (the E2E checks the "Part of …?" chip).
