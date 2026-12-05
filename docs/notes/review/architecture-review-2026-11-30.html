@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Trailmap architecture review</title>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", flowchart: { curve: "basis" } });
+</script>
+<style>
+  .seam { border-style: dashed; }
+  .leak { color: #dc2626; border-color: #dc2626; }
+  .deep { background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc; }
+  .label { font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+  .mermaid { display: flex; justify-content: center; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans">
+<main class="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-12">
+
+<header class="space-y-4">
+  <p class="label text-slate-500">pickaxe828/trailmap · main @ 07819d8 · 2026-11-30</p>
+  <h1 class="font-serif text-4xl">Deepening opportunities</h1>
+  <p class="text-slate-600 max-w-3xl">Two independent read-only reviews, merged: <span class="font-semibold">Opus 5.5</span> (medium effort) and <span class="font-semibold">GPT-6.2 Sol</span> (medium thinking), from the same brief. Each card says who found it and where they disagreed.</p>
+  <div class="flex flex-wrap gap-4 text-xs text-slate-600">
+    <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 border-2 border-slate-400 rounded-sm"></span>module</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-dashed border-slate-500"></span>seam</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-red-600"></span>leakage / repeated rule</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 deep rounded-sm"></span>deep module</span>
+  </div>
+</header>
+
+<!-- ============================== 1 ============================== -->
+<section id="candidates" class="space-y-10">
+
+<article id="c1" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">1. Guarded model call</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-0.5 text-xs font-semibold">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">local-substitutable</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">both reviewers · both ranked #1</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">llm/dispatch.ts (requestModel) · enrichment/handler.ts · notes/handler.ts · digest/handler.ts · wrapup/handlers.ts · threads/living-note.ts · concepts/verdicts.ts · review/questions.ts · ask/ask.ts · llm/background.ts · jobs/queue.ts</p>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">Before: every caller re-implements the protocol</p>
+      <div class="grid grid-cols-5 gap-1.5">
+        <!-- 5 representative callers -->
+        <template id="stack"></template>
+      </div>
+      <div id="c1-before" class="grid grid-cols-5 gap-1.5"></div>
+      <div class="mt-2 border-t-2 border-dashed border-slate-400 pt-2 text-center">
+        <span class="inline-block rounded border-2 border-slate-400 px-3 py-1 label">requestModel · guard {8 fields + allow}</span>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">lease check ×6 (two spellings) · cancel→retry ×9 · queue hold ×3 · a different "unchanged?" fingerprint per caller · own table list</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">After: callers supply read + commit</p>
+      <div id="c1-after" class="grid grid-cols-5 gap-1.5"></div>
+      <div class="mt-2 border-t-2 border-dashed border-slate-400 pt-2">
+        <div class="deep rounded-lg p-3 space-y-1">
+          <p class="label text-slate-300">guarded model call</p>
+          <div class="flex flex-wrap gap-1 text-[10px] text-slate-400">
+            <span class="border border-slate-600 rounded px-1">read tx (tables from reader)</span>
+            <span class="border border-slate-600 rounded px-1">fingerprint</span>
+            <span class="border border-slate-600 rounded px-1">lease</span>
+            <span class="border border-slate-600 rounded px-1">queue hold</span>
+            <span class="border border-slate-600 rounded px-1">requestModel</span>
+            <span class="border border-slate-600 rounded px-1">cancel→retry</span>
+            <span class="border border-slate-600 rounded px-1">re-read, commit</span>
+          </div>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">wrapup/handlers.ts:95-123 already has this shape, local to one file.</p>
+    </div>
+  </div>
+
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>The check "nothing leaves unless it is still current and still allowed" is copied into 9 callers, each written a little differently.</dd>
+    <dt class="font-semibold">Solution</dt><dd>One module owns prepare → recheck → lease/hold → send → re-read → commit. Features keep their own reader, eligibility rules and commit.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>locality: send invariant in one module</li><li>leverage: new task writes read + commit</li><li>race tests written once, not ×9</li><li><code>requestModel</code>'s guard interface shrinks</li></ul></dd>
+    <dt class="font-semibold">Nuance</dt><dd class="text-slate-600">Sol: the checks are deliberately not identical. Notes compare a digest; Page enrichment also compares capture provenance; interactive paths have no lease. Keep per-task fingerprints as an input, and keep the post-response freshness checks that protect writes.</dd>
+  </dl>
+</article>
+
+<!-- ============================== 2 ============================== -->
+<article id="c2" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">2. Sendable sources: one module per source kind</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-0.5 text-xs font-semibold">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">local-substitutable</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">Opus #2 · Sol folds it into #1</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">privacy/policy.ts · privacy/sources.ts · ask/passages.ts (readConceptSources) · digest/input.ts · review/questions.ts · wrapup/trail.ts · threads/living-note.ts · notes/input.ts</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-2">Before</p>
+      <pre class="mermaid">
+flowchart LR
+  A[Ask] --> P1[maySendToModel]
+  A --> P2[allowsSources]
+  A --> P3[usesMyNotes]
+  D[Digest] --> P2
+  D --> P3
+  D -.-> RC[ask/passages<br/>readConceptSources]
+  R[Review] -.-> RC
+  W[Wrap-up] --> P2
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#dc2626;
+  class RC leak
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-2">After</p>
+      <pre class="mermaid">
+flowchart LR
+  A[Ask] --> S
+  D[Digest] --> S
+  R[Review] --> S
+  W[Wrap-up] --> S
+  S[privacy: sendable source<br/>page · field notes · My notes · Concept]
+  S --> I((predicates<br/>internal))
+  classDef deep fill:#0f172a,color:#f8fafc,stroke:#0f172a;
+  class S deep
+      </pre>
+    </div>
+  </div>
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>Callers combine 2–6-line predicates by hand. Digest and Review import Concept sendability from inside Ask. Pause is checked four different ways.</dd>
+    <dt class="font-semibold">Solution</dt><dd>For each named source, one privacy module returns "the sendable text and its provenance, or nothing". It does the lookups (source Visit, notes provenance, evidence) itself.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>locality: a privacy rule change is one edit</li><li>one source × settings test matrix</li><li>Ask stops hosting Concept sendability</li></ul></dd>
+    <dt class="font-semibold">Checked</dt><dd class="text-slate-600">Opus flagged inconsistent pause handling. I checked: digest (<code>digest/input.ts:37</code>) and living note (<code>threads/living-note.ts:33</code>) return early on pause, so <b>nothing leaks</b>. The rule is simply written in four different places.</dd>
+    <dt class="font-semibold">Disagreement</dt><dd class="text-slate-600">Sol: don't collapse <code>maySendToModel</code>, <code>allowsSources</code> and <code>usesMyNotes</code> into one interchangeable predicate, because they serve different purposes. Both agree on per-source reads and on moving <code>readConceptSources</code> out of Ask.</dd>
+  </dl>
+</article>
+
+<!-- ============================== 3 ============================== -->
+<article id="c3" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">3. Forget: compute "what is gone" once, then run each feature's rule</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-0.5 text-xs font-semibold">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">local-substitutable</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">both reviewers · Sol #2, Opus #3</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">corrections/forget.ts (19-table list, ~200-line function) · concepts/forget.ts · corrections/repair.ts · corrections/corrections.ts · entrypoints/background.ts:46-55 · capture/recorder.ts:568-570</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">Before: features reach into one function</p>
+      <div class="rounded-lg border-2 border-slate-500 p-3 space-y-1.5">
+        <p class="label text-slate-600">forgetCascade · 19 tables listed by hand</p>
+        <div class="rounded bg-slate-100 px-2 py-1 text-xs">compute gone · orphans · invalidated · changed Concepts</div>
+        <div class="rounded bg-slate-100 px-2 py-1 text-xs">pages · highlights · queries · Sent-to-model</div>
+        <div class="rounded border leak bg-red-50 px-2 py-1 text-xs">digests ← digest knowledge (17832c1)</div>
+        <div class="rounded border leak bg-red-50 px-2 py-1 text-xs">reviewCards / logs / stars ← review (eac3ded)</div>
+        <div class="rounded border leak bg-red-50 px-2 py-1 text-xs">threadMatchRuns ← threads (c53a015)</div>
+        <div class="rounded border leak bg-red-50 px-2 py-1 text-xs">dismissedConcepts ← Atlas (1b9b9e4)</div>
+        <div class="rounded border leak bg-red-50 px-2 py-1 text-xs">fake settings object for chat / Reddit flags</div>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">8 commits since 11-27; the hottest file in the repo.</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">After: same interface, rules live with their data</p>
+      <div class="deep rounded-lg p-3 space-y-1">
+        <p class="label text-slate-300">forgetCascade(intent) · atomic, ordered</p>
+        <p class="text-xs text-slate-400">gone = what is gone (Visits, URLs, Expeditions, Concepts, sourceRemoved)</p>
+        <p class="text-xs text-slate-400">tables = ∪ rule.tables</p>
+      </div>
+      <div class="border-l-2 border-dashed border-slate-400 ml-4 pl-4 mt-2 space-y-1.5">
+        <div class="rounded border-2 border-slate-300 px-2 py-1 text-xs flex justify-between"><span>capture rule</span><span class="font-mono text-slate-400">capture/</span></div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1 text-xs flex justify-between"><span>Concept rule</span><span class="font-mono text-slate-400">concepts/</span></div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1 text-xs flex justify-between"><span>digest rule</span><span class="font-mono text-slate-400">digest/</span></div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1 text-xs flex justify-between"><span>review rule</span><span class="font-mono text-slate-400">review/</span></div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1 text-xs flex justify-between"><span>threads rule</span><span class="font-mono text-slate-400">threads/</span></div>
+      </div>
+    </div>
+  </div>
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>The cascade is deep and passes the deletion test, but locality is poor: each feature's deletion rule lives in <code>forget.ts</code>, not with the feature.</dd>
+    <dt class="font-semibold">Solution</dt><dd>Keep one atomic coordinator. Separate finding what is gone from applying each feature's ordered rule. Callers pass a named Forget intent instead of loose flags.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>locality: digest's Forget rule tested in <code>digest/</code></li><li>leverage: new derived data = one rule</li><li>an inventory test makes every table claim a rule</li><li>keep the all-table content scan</li></ul></dd>
+    <dt class="font-semibold">Care</dt><dd class="text-slate-600">Ordering matters: <code>repairExpedition</code> must run before threads refresh, and thread-match jobs are re-queued after signatures clear. The rules form an ordered list, not unordered callbacks. Keep the recorder's serialization so a forgotten Visit can't be resurrected.</dd>
+  </dl>
+</article>
+
+<!-- ============================== 4 ============================== -->
+<article id="c4" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">4. Capture handshake: one document lifecycle</h2>
+    <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-0.5 text-xs font-semibold">Worth exploring</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">ports &amp; adapters</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">Sol #3 (rated Strong) · Opus judged the recorder deep</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">entrypoints/page-content.content.ts · capture/page-messages.ts · capture/chrome-events.ts · capture/recorder.ts:539-629, 673-744</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-2">Before: three ideas of "fresh"</p>
+      <pre class="mermaid">
+sequenceDiagram
+  participant C as content script
+  participant A as browser adapter
+  participant R as recorder
+  Note over C: generation · admitted · passwordDetected
+  C->>A: screen / probe
+  Note over A: sender · frame · origin
+  A->>R: probe
+  Note over R: tab · document · URL
+  R-->>C: admitted
+  C->>C: await extract, recheck
+  C->>R: text
+  Note over R: Visit id check
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-2">After</p>
+      <pre class="mermaid">
+sequenceDiagram
+  participant E as site extractor
+  participant L as document capture lifecycle
+  participant R as recorder (authoritative)
+  L->>R: screen · probe
+  R-->>L: admitted
+  L->>E: extract()
+  E-->>L: result
+  L->>R: publish if still fresh
+      </pre>
+    </div>
+  </div>
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>Freshness rules are spread across the content script, the browser adapter and the recorder. Changing an extractor (YouTube, <code>9f741b9</code>) meant editing the code that coordinates these checks.</dd>
+    <dt class="font-semibold">Solution</dt><dd>One lifecycle module owns screen → probe → extract → publish freshness. Extractors only return a result. PDF, AI-turn and frame-veto paths stay separate.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>late replies and SPA races testable with scripted replies</li><li>new extractor needs no handshake changes</li></ul></dd>
+    <dt class="font-semibold">Why not Strong</dt><dd class="text-slate-600">Only one reviewer saw it. Opus judged the recorder deep (small interface, two adapters per seam) and said to leave it alone. The friction is in the content script's orchestration, not the recorder.</dd>
+  </dl>
+</article>
+
+<!-- ============================== 5 ============================== -->
+<article id="c5" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">5. Source kind: classify a page once</h2>
+    <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-0.5 text-xs font-semibold">Worth exploring</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">in-process</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">Opus #5</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">entrypoints/page-content.content.ts · capture/recorder.ts:276-281 · capture/engagement.ts · enrichment/input.ts:32 · enrichment/handler.ts · capture/{youtube,forum,pdf,chat-sites}.ts · history/collect.ts</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-2">Before: each place re-checks the URL</p>
+      <pre class="mermaid">
+flowchart LR
+  CS[content script] -->|youtubeWatchId ×3<br/>forumSiteOf| X[extractor]
+  RE[recorder] -->|youtubeWatchId ×2<br/>pdf? chatSiteOf ×4| SC[score*Engagement]
+  EN[enrichment] -->|youtube? pdf? forum?| CK[contentKind]
+  linkStyle 0,1,2 stroke:#dc2626
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-2">After</p>
+      <pre class="mermaid">
+flowchart LR
+  CS[content script] --> K
+  RE[recorder] --> K
+  EN[enrichment] --> K
+  K[sourceKind visit or url] --> T[extract · score · contentKind · hint]
+  classDef deep fill:#0f172a,color:#f8fafc,stroke:#0f172a;
+  class K deep
+      </pre>
+    </div>
+  </div>
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>The scorers are pure and tested, but the code that chooses a scorer (<code>recorder.ts:276</code>) is not. Adding YouTube, PDF and forum pages touched 8–15 files each.</dd>
+    <dt class="font-semibold">Solution</dt><dd>One module classifies a page once and returns its extractor, scorer, <code>contentKind</code> and enrichment hint. Chat and AI Mode keep their own capture flows.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>one table-driven test covers the dispatch</li><li>new kind = one entry + extractor</li></ul></dd>
+  </dl>
+</article>
+
+<!-- ============================== 6 ============================== -->
+<article id="c6" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">6. Extension-page message admission</h2>
+    <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-0.5 text-xs font-semibold">Worth exploring</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">ports &amp; adapters</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">both reviewers (Opus #4, Sol #5)</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">{ask,digest,review,search,jobs,corrections,privacy,threads,llm,segmentation}/background.ts · */messages.ts · corrections/client.ts</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">Before: ~15 listeners, 4 sender-check styles</p>
+      <div id="c6-before" class="grid grid-cols-5 gap-1.5"></div>
+      <div class="flex flex-wrap gap-3 mt-3 text-[10px] text-slate-500">
+        <span><span class="inline-block w-2 h-2 bg-sky-400 rounded-sm"></span> split(/[?#]/)</span>
+        <span><span class="inline-block w-2 h-2 bg-violet-400 rounded-sm"></span> URL.parse</span>
+        <span><span class="inline-block w-2 h-2 bg-amber-400 rounded-sm"></span> exact url</span>
+        <span><span class="inline-block w-2 h-2 bg-red-400 rounded-sm"></span> no frameId</span>
+        <span><span class="inline-block w-2 h-2 bg-slate-300 rounded-sm"></span> own rules / not classified</span>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">After: one admission module, feature handlers stay</p>
+      <div class="deep rounded-lg p-3 text-xs space-y-1">
+        <p class="label text-slate-300">extension-page request router</p>
+        <p class="text-slate-400">sender policy · Zod payload · ready · one reply</p>
+      </div>
+      <div class="border-l-2 border-dashed border-slate-400 ml-4 pl-4 mt-2 grid grid-cols-2 gap-1.5 text-xs">
+        <div class="rounded border-2 border-slate-300 px-2 py-1">Ask handler</div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1">digest handler</div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1">Review handler</div>
+        <div class="rounded border-2 border-slate-300 px-2 py-1">search handler</div>
+      </div>
+    </div>
+  </div>
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>Sender checks and reply handling are copied into each listener. Payloads are checked by hand-written type guards, against the project's Zod convention.</dd>
+    <dt class="font-semibold">Solution</dt><dd>Features register allowed pages, a schema and a handler, and one module admits each request. Content-script and tab admission stay separate.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>sender policy reviewable in one place</li><li>handlers testable without chrome mocks</li></ul></dd>
+    <dt class="font-semibold">Why not Strong</dt><dd class="text-slate-600">Neither reviewer found a security hole: only the extension's own pages can send these messages. Some sender differences may be intentional, so record each route's current behaviour before changing it.</dd>
+  </dl>
+</article>
+
+<!-- ============================== 7 ============================== -->
+<article id="c7" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-2">7. Readers declare their own tables</h2>
+    <span class="rounded-full bg-slate-200 text-slate-700 px-3 py-0.5 text-xs font-semibold">Speculative</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">local-substitutable</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">both reviewers · groundwork for 1–3</span>
+  </div>
+  <p class="font-mono text-sm text-slate-600 leading-6">concepts/{read,strength-read}.ts · atlas/data.ts · search/corpus.ts · vault/data.ts · ask/passages.ts (askTables) · digest/input.ts (digestTables) · review/{deck,questions}.ts</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">Before: wide interface (callers carry the table list)</p>
+      <div class="flex items-end gap-6 h-32">
+        <div class="text-center"><div class="w-16 h-24 border-2 leak bg-red-50 rounded"></div><p class="label mt-1">interface</p></div>
+        <div class="text-center"><div class="w-16 h-28 border-2 border-slate-500 rounded"></div><p class="label mt-1">implementation</p></div>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">AGENTS.md has to record "highlights and dismissedConcepts now are, for every caller".</p>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="label text-slate-500 mb-3">After</p>
+      <div class="flex items-end gap-6 h-32">
+        <div class="text-center"><div class="w-16 h-6 border-2 border-slate-500 rounded"></div><p class="label mt-1">interface</p></div>
+        <div class="text-center"><div class="w-16 h-28 deep rounded"></div><p class="label mt-1">implementation</p></div>
+      </div>
+    </div>
+  </div>
+  <dl class="grid sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt><dd>Dexie throws if a transaction reads a table it didn't list, so every caller of a Concept read has to know that read's tables.</dd>
+    <dt class="font-semibold">Solution</dt><dd>Each read keeps its table list next to its code, and callers combine those lists. It stays a single snapshot; don't take a second one.</dd>
+    <dt class="font-semibold">Wins</dt><dd><ul class="list-disc pl-5"><li>a read's dependency change = one edit</li><li>makes 1–3 cleaner</li></ul></dd>
+  </dl>
+</article>
+
+<!-- Survivors -->
+<article class="rounded-xl border border-slate-200 bg-stone-100 p-6 space-y-3">
+  <h2 class="font-serif text-xl">Looked shallow, passes the deletion test</h2>
+  <ul class="text-sm space-y-1.5 list-disc pl-5">
+    <li><code>capture/recorder.ts</code>: deep. Small interface behind real seams, with two adapters each (Chrome and <code>FakeBrowser</code>). Both reviewers say keep it.</li>
+    <li><code>entrypoints/background.ts</code>: wiring that connects features, with a real startup order and listeners that must register synchronously. Both reviewers reject a generic registry here.</li>
+    <li><code>llm/dispatch.ts</code> <code>requestModel</code>: deep (dispatch acknowledgement, audit before send, outcome reconciliation). Only its <code>guard</code> interface is too wide; see 1.</li>
+  </ul>
+</article>
+</section>
+
+<section id="top-recommendation" class="rounded-xl deep p-8 space-y-3">
+  <p class="label text-emerald-300">Top recommendation · both reviewers agree</p>
+  <h2 class="font-serif text-3xl"><a href="#c1" class="underline decoration-emerald-400 underline-offset-4">Guarded model call</a>, with Concept sendability moved out of Ask</h2>
+  <p class="text-slate-300 max-w-3xl">It has the most duplication (lease check ×6, cancel→retry ×9, queue hold ×3), on the path that decides whether text leaves the machine. Pilot it with one queued caller (digest) and one interactive caller (Ask), as Sol suggests. That shows whether the seam is real before the other 7 callers move. The test "edited or forgotten during the send → nothing sent" would then exist once.</p>
+</section>
+</main>
+
+<script>
+  // Small repeated schematic stacks, generated so the before/after columns stay aligned.
+  const callers = ['enrich', 'notes', 'digest', 'Ask', 'Review'];
+  const bands = ['lease', 'hold', 'fingerprint', 'tables', 'cancel→30s'];
+  const before = document.getElementById('c1-before');
+  const after = document.getElementById('c1-after');
+  for (const name of callers) {
+    before.insertAdjacentHTML('beforeend', `<div class="space-y-0.5"><div class="label text-center text-slate-600 truncate">${name}</div>${bands.map((b) => `<div class="rounded-sm border leak bg-red-50 text-[9px] text-center truncate px-0.5">${b}</div>`).join('')}</div>`);
+    after.insertAdjacentHTML('beforeend', `<div class="space-y-0.5"><div class="label text-center text-slate-600 truncate">${name}</div><div class="rounded-sm border border-slate-300 text-[9px] text-center">read</div><div class="rounded-sm border border-slate-300 text-[9px] text-center">commit</div></div>`);
+  }
+  const styles = { a: 'bg-sky-400', b: 'bg-violet-400', c: 'bg-amber-400', d: 'bg-red-400', o: 'bg-slate-300' };
+  const listeners = [['Ask','a'],['digest','a'],['search','a'],['Review','a'],['corrections','b'],['threads','b'],['llm','c'],['segment','c'],['jobs','d'],['privacy','o'],['companion','o'],['capture','o'],['embeddings','o'],['pdf runtime','o'],['corr. content','d']];
+  const grid = document.getElementById('c6-before');
+  for (const [name, s] of listeners) grid.insertAdjacentHTML('beforeend', `<div class="rounded border-2 border-slate-300 p-1 text-[9px] text-center truncate"><span class="inline-block w-2 h-2 ${styles[s]} rounded-sm align-middle"></span> ${name}</div>`);
+</script>
+</body>
+</html>

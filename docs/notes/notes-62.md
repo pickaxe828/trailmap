@@ -1,0 +1,8 @@
+# Ticket 62: Non-learning subsection per date section (#138)
+
+- `expeditions/sections.ts`: `expeditionsDateSections(items, time, nonLearning, nonLearningTime, now, zone)` buckets both lists into the **same** sections (same local-date rules, same `collapsed` archive rule) and returns `{ items, nonLearning }` per section. A date that holds only Non-learning Expeditions still gets a section (empty `items`). `expeditionsSections` is now a thin wrapper kept for the older tests.
+- Expeditions page: the separate bottom "Non-learning (N)" disclosure (and its own date sections) is gone. Each `DateSection` ends with a collapsed `Non-learning (N)` Collapsible (h4). The section heading counts only `items` (Learning, Unclassified, Threads), so an only-Non-learning date reads e.g. "April 2025 (0)". Archive months stay collapsed and the subsection sits inside, collapsed again.
+- Unclassified Expeditions stay in `items` (`kind !== 'non_learning'`, unchanged in `threads/read.ts`). Selection/drop plans already read `standalone` including `nonLearning`, so they work on subsection cards (E2E: select + Mark as learning inside a subsection).
+- Gotcha: the subsection heading is **h4**, same level as card titles. Selectors like `getByRole('heading', { level: 4 })` now also match "Non-learning (N)" when present; scope or include it.
+- Disclosure state is per Collapsible instance, so each date's subsection opens independently (before, the bottom block and the main list were independent).
+- Screenshots (light/dark, collapsed/expanded): `proof/62/`; the e2e writes them when `DATE_SECTIONS_PROOF_DIR` is set.

@@ -1,0 +1,9 @@
+# Notes from ticket 46 (Atlas shows what I learned)
+
+- **Strength is computed on read**, not stored: `Concept.exposure` is now overwritten by `readAtlas` (studied + learned pages only). The stored `exposure` still counts every Page, so nothing outside `readAtlas` should trust it.
+- **Migration (Dexie v11):** `explains` -> `supporting`, `mentions`/`uses` -> `passing` (the ticket only names the first two; `uses` is passing), `learned` -> `central`. Applied to `pages.conceptMentions` and `conceptEvidence`. New table `dismissedConcepts` (`conceptId, at`).
+- **Dismissal semantics:** stores `evidenceKeys` of Learned evidence at dismissal time (`notes:<expeditionId>:<anchor>` or the canonical URL). A notes pass replaces row ids, so ids would not do. Studied evidence never brings a dismissed concept back; new Learned evidence does. A dismissed concept whose evidence is all forgotten loses its row in the Forget cascade.
+- **Transactions:** `readVisibleConcepts` now reads `visits`, `highlights` and `dismissedConcepts`. Any caller wrapping it (search corpus, vault export, Atlas) must list those tables or Dexie throws `SubTransactionError`. Obsidian/export E2E caught the vault one.
+- **Labels:** `forceLabel` for every node when 8 or fewer are shown (`ALL_LABELS_MAX`). Separately, labels were never drawn after the first layout: `camera.animate*` finishes without a refresh, so `centerMap` now schedules one after the animation. In E2E, `page.screenshot` can omit the labels canvas; screenshot `canvas.sigma-labels` for proof.
+- Seen concepts take part in layout only while the switch is on (the graph is rebuilt when it flips).
+- E2E for this is seeded (`seedGlimpsed` in `e2e/atlas.e2e.ts`), not a real browse: engagement, salience and evidence are written directly, because the fake model's output and the 45 s read threshold are slow to drive.

@@ -1,0 +1,7 @@
+# Ticket 45: shared app shell
+
+- All full-tab entrypoints use `src/ui/TrailmapShell.tsx`. Astryx `AppShell` in `fill` mode scrolls its main landmark independently of the top bar; use `main`, not `window`, when checking scroll behavior. `TrailmapNavigation` also renders the compact side-panel header. Its destinations open in new tabs from the side panel and in the same tab from the full shell.
+- Neutral uses the same dark value for body and card. `ui/Root.tsx` derives a theme that aliases the card background to the raised surface token; both light and dark retain an actual distinction without new colors.
+- A shell Search request from another page navigates to `/journal.html?focus-search`. On the Journal, the shell focuses the existing input without clearing the query or changing history. The slash shortcut respects text entry, and both shortcuts yield to dialogs and menus.
+- `PROOF_DIR=../trailmap-notes/proof/45 bun run e2e app-shell.e2e.ts` captures the 1280×900 proof of all eight surfaces in both themes. The side panel is a regular extension tab in this harness. Final checks: 393 unit tests, 78 Chromium E2Es (opt-in MiniLM skipped), both builds, typecheck and Astryx doctor (zero failures).
+- PR https://github.com/pickaxe828/trailmap/pull/90. Firefox #86 reached integration during final checks; the ticket branch deliberately excludes it, `git merge-tree` is clean, and the existing Firefox output was left intact.
