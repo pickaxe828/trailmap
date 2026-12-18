@@ -1,0 +1,6 @@
+# Ticket 72: E2E Page enrichment through an API-key provider
+
+- `e2e/fixtures.ts` default `companionEnv` now overrides `TRAILMAP_OPENROUTER_BASE_URL`, `TRAILMAP_GEMINI_BASE_URL`, and `TRAILMAP_OPENCODE_BASE_URL` to the loopback fixture server alongside the existing providers, so no E2E test can reach real OpenRouter, Google, or OpenCode endpoints (previously ticket 71's key-save test had no loopback override for Gemini).
+- `e2e/model-providers.e2e.ts` points `TRAILMAP_GEMINI_BASE_URL` at its `localApi` server (`/gemini/v1`) serving `GET /models` and `POST /chat/completions` (strict `json_schema`, Bearer auth).
+- The new test verifies saving a Gemini API key in Settings (`Connected · key saved`), observing the companion-resolved default (`Default: gemini-2.5-flash-lite`) then choosing an explicit extraction model (`gemini-2.5-flash`), opening a fixture article to run Page enrichment through the mock, seeing `Gemini API · Page summary · Succeeded` and `Model: gemini-2.5-flash` in Sent to model, and keeping the key out of extension storage and `companion.log`.
+- No extension/companion integration gaps between #158 and #159 surfaced beyond the missing default loopback env vars in `e2e/fixtures.ts`.
