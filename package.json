@@ -6,8 +6,9 @@
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "bun run --filter '*' typecheck && tsc -p e2e/tsconfig.json",
-    "test": "bun run --filter '*' test",
+    "typecheck": "bun run --filter '*' typecheck && tsc -p e2e/tsconfig.json && tsc -p scripts/tsconfig.json",
+    "lint": "bun scripts/lint/index.ts",
+    "test": "bun run --filter '*' test && bun test ./scripts/",
     "build": "bun run build:extension",
     "build:extension": "bun run --cwd packages/extension build",
     "build:firefox": "bun run --cwd packages/extension build --browser firefox --mv3",
