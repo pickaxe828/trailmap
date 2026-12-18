@@ -31,12 +31,12 @@ export function modelFailureMessage(code: RequestErrorCode, provider?: LlmProvid
     case 'not_signed_in': return 'Sign in with ChatGPT to use your plan.';
     case 'plan_usage_not_granted': return 'Enable ChatGPT plan usage to continue.';
     case 'not_eligible': return 'This ChatGPT account cannot use plan usage.';
-    case 'api_key_missing': return 'Save an Anthropic API key in Settings.';
-    case 'invalid_api_key': return 'Anthropic did not accept the saved API key or its permissions.';
+    case 'api_key_missing': return provider ? `Save ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name.replace(/ API$/, '')} API key in Settings.` : 'Save an API key in Settings.';
+    case 'invalid_api_key': return `${name} did not accept the saved API key or its permissions.`;
     case 'provider_quota_exceeded': return 'Check the model provider’s billing and spend limits.';
     case 'provider_rate_limited': return `${name} is receiving too many requests.`;
     case 'provider_unreachable': return `${name} could not be reached.`;
-    case 'model_not_found': return 'The selected model is not available.';
+    case 'model_not_found': return provider ? `The selected model is not available from ${name}.` : 'The selected model is not available.';
     case 'not_connected': return 'The companion is not connected.';
     case 'timeout': return 'The model call timed out.';
     case 'invalid_output': return 'The model returned a reply Trailmap could not use.';

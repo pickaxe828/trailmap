@@ -1,0 +1,9 @@
+# Ticket 71: Settings and onboarding for keyed providers
+
+- `llm/providers.ts` holds the pure parts of Settings → Model providers (status wording, picker state, per-provider privacy copy, which providers to offer). `ProviderSettings.tsx` only renders them; onboarding reuses the component. Unit tests: `llm/providers.test.ts`.
+- **Update-the-companion state:** `CompanionStatus` (connected) now carries `keyedProviders?: true` copied from `companion.hello`. Without it Settings offers only the Anthropic key and says the companion needs updating; the new providers are hidden from the pickers too.
+- **Keys:** one field per provider, labelled `<Provider> API key`; buttons are `Save <label>` (secondary, sm) and, only when a key is saved, `Remove <label>` (destructive, sm) which calls `keys.delete`. The relay lists `keys.delete`; the side panel is refused it like `keys.set`.
+- **Pickers:** OpenRouter and OpenCode never get a guessed model: with none chosen the picker reads "Choose a model" and a status line says so. Gemini shows the default the companion resolves (`defaultModels` in the catalog; notes default `gemini-helium`, per the user's decision on #159); with none it asks for a choice. A chosen model missing from the catalog shows "<model> is no longer available from <Provider>. Choose another model."
+- **Copy rules:** no "$10 Google AI Pro credit" claim (unconfirmed, research note §0 row 10). OpenCode is Zen only, paid models only; Go is a follow-up. OpenRouter wording says "asks ... to route", never "guarantees".
+- **Labels:** `modelFailureMessage` names the provider for `api_key_missing`, `invalid_api_key` and `model_not_found` (it used to say Anthropic). Model jobs and Sent to model already use `LLM_PROVIDER_NAMES`.
+- Existing e2e `Save API key` became `Save Anthropic API key` because there are now several Save buttons.

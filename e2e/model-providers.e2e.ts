@@ -68,7 +68,7 @@ test('onboarding can save an Anthropic key and select Ollama for notes', async (
   await onboarding.getByRole('button', { name: 'Next: AI notes' }).click();
   await onboarding.getByRole('button', { name: 'Next: Model providers' }).click();
   await onboarding.getByLabel('Anthropic API key').fill(fakeKey);
-  await onboarding.getByRole('button', { name: 'Save API key' }).click();
+  await onboarding.getByRole('button', { name: 'Save Anthropic key' }).click();
   await expect(onboarding.getByText('Anthropic: Connected · key saved')).toBeVisible();
   for (const [field, option] of [['Extraction provider', 'Anthropic'], ['Notes provider', 'Ollama']]) {
     await onboarding.getByRole('combobox', { name: field, exact: true }).click();
@@ -87,11 +87,11 @@ test('saves the key and uses independent model choices from Settings', async ({
   context, openExtensionPage, fixtureUrl, readCapture, companionDataDir,
 }, info) => {
   const settings = await openExtensionPage('settings.html#model-providers');
-  await settings.setViewportSize({ width: 820, height: 1000 });
+  await settings.setViewportSize({ width: 820, height: 2200 });
   const key = settings.getByLabel('Anthropic API key');
   await expect(settings.getByText('Anthropic: No key saved')).toBeVisible();
   await key.fill(fakeKey);
-  await settings.getByRole('button', { name: 'Save API key' }).click();
+  await settings.getByRole('button', { name: 'Save Anthropic key' }).click();
   await expect(key).toHaveValue('');
   await expect(settings.getByText('Anthropic: Connected · key saved')).toBeVisible();
   const choose = async (field: string, option: string) => {
@@ -137,4 +137,22 @@ test('saves the key and uses independent model choices from Settings', async ({
     const controls = await trigger.getAttribute('aria-controls');
     await expect(settings.locator(`[id="${controls}"]`).getByText(`Model: ${model}`, { exact: true })).toBeVisible();
   }
+});
+
+test('Settings offers a key per API-key provider, with privacy copy, and removes a saved key', async ({ openExtensionPage }, info) => {
+  const settings = await openExtensionPage('settings.html#model-providers');
+  await settings.setViewportSize({ width: 820, height: 1800 });
+  for (const label of ['OpenRouter API key', 'Gemini API key', 'OpenCode API key']) await expect(settings.getByLabel(label)).toBeVisible();
+  await expect(settings.getByText(/not storing or training on prompts/)).toBeVisible();
+  await expect(settings.getByText(/Sign in with Google and Sign in with Claude are not offered/)).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Remove Gemini key' })).toHaveCount(0);
+  await settings.getByLabel('Gemini API key').fill('fixture-only-gemini-key');
+  await settings.getByRole('button', { name: 'Save Gemini key' }).click();
+  await expect(settings.getByLabel('Gemini API key')).toHaveValue('');
+  await expect(settings.getByRole('button', { name: 'Remove Gemini key' })).toBeVisible();
+  await settings.locator('#model-providers').screenshot({ path: process.env.PROOF_DIR
+    ? join(process.env.PROOF_DIR, 'model-providers-keyed.png') : info.outputPath('model-providers-keyed.png') });
+  await settings.getByRole('button', { name: 'Remove Gemini key' }).click();
+  await expect(settings.getByText('Gemini API: No key saved')).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Remove Gemini key' })).toHaveCount(0);
 });
