@@ -1,0 +1,142 @@
+import { llmTaskGroup, type LlmModel, type LlmCompletion } from '@trailmap/shared';
+import type { CompanionContext } from '../handle';
+import { decoderSchema } from './decoder-schema';
+import { CATALOG_DEADLINE_MS, INFERENCE_DEADLINE_MS, JSON_HEADERS, requestJson, runDispatch } from './http';
+import { COMPATIBLE_PROFILES, parseUpstreamError, type CompatibleProfile, type UpstreamError } from './compatible-profiles';
+import { invalidOutput, LlmFailure, outputValidator, type LlmProvider } from './provider';
+
+const SCHEMA_WORDS = /response_format|json_schema|structured/i;
+const MAX_REPLY_CHARS = 1_048_576;
+const MAX_RETRY_AFTER_S = 900;
+
+/** The provider refused the schema-constrained request itself, not the task. */
+class SchemaRejected extends LlmFailure {}
+
+function retryAfterMs(header: string | null) {
+  if (header === null) return;
+  const seconds = /^\d+$/.test(header) ? Number(header) : (Date.parse(header) - Date.now()) / 1000;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : undefined;
+}
+
+/** Never surfaces upstream text: every message here is fixed. */
+function genericError(profile: CompatibleProfile, status: number, retry: number | undefined) {
+  const { label } = profile;
+  if (status === 401 || status === 403) return new LlmFailure('invalid_api_key', `${label} did not accept the saved API key or its permissions.`);
+  if (status === 402) return new LlmFailure('provider_quota_exceeded', `Check your ${label} billing and credit.`);
+  if (status === 404) return new LlmFailure('model_not_found', `The selected ${label} model is not available.`);
+  if (status === 408) return new LlmFailure('provider_unreachable', `${label} is not reachable.`);
+  if (status === 429) return new LlmFailure('provider_rate_limited', `${label} is rate limiting requests. Try again later.`, { retryAfterMs: retry });
+  if (status >= 500) return new LlmFailure('usage_unavailable', `${label} is temporarily unavailable.`);
+  return new LlmFailure('provider_rejected', `${label} rejected the model request.`);
+}
+
+function mapFailure(profile: CompatibleProfile, status: number, error: UpstreamError, retryHeader: string | null, detectSchemaRejection: boolean) {
+  if (detectSchemaRejection && SCHEMA_WORDS.test(error.message)
+    && (status === 400 || profile.schemaRejectionStatuses.includes(status))) {
+    return new SchemaRejected('provider_rejected', `${profile.label} does not accept schema-constrained output for this model.`);
+  }
+  const retry = retryAfterMs(retryHeader);
+  return profile.mapError?.({ status, error, retryAfterMs: retry }) ?? genericError(profile, status, retry);
+}
+
+function replyOf(body: unknown) {
+  const choice = body && typeof body === 'object' ? (body as { choices?: unknown[] }).choices?.[0] : undefined;
+  const fields = choice && typeof choice === 'object' ? choice as { message?: { content?: unknown }; finish_reason?: unknown; error?: unknown } : {};
+  return {
+    content: typeof fields.message?.content === 'string' ? fields.message.content : undefined,
+    finish: typeof fields.finish_reason === 'string' ? fields.finish_reason.toLowerCase() : undefined,
+    choiceError: fields.error,
+  };
+}
+
+export function openAiCompatibleProvider(profile: CompatibleProfile) {
+  return (ctx: CompanionContext): LlmProvider => {
+    const { label } = profile;
+    const base = (ctx.env[profile.baseUrlEnv] ?? profile.baseUrl).replace(/\/+$/, '');
+    const account = `${profile.id}.api-key`;
+    async function apiKey() {
+      const key = await ctx.secrets.get(account);
+      if (!key) throw new LlmFailure('api_key_missing', profile.missingKey);
+      return key;
+    }
+
+    async function catalog(key: string): Promise<LlmModel[]> {
+      const signal = AbortSignal.timeout(CATALOG_DEADLINE_MS);
+      for (const [index, path] of profile.catalogPaths.entries()) {
+        const last = index === profile.catalogPaths.length - 1;
+        try {
+          const { body, status } = await requestJson(label, `${base}${path}`, { signal, headers: { authorization: `Bearer ${key}` } },
+            (res, error) => mapFailure(profile, res.status, parseUpstreamError(error), res.headers.get('retry-after'), false));
+          const root = body && typeof body === 'object' ? body as { data?: unknown; models?: unknown } : {};
+          const entries = Array.isArray(root.data) ? root.data : root.models;
+          if (!Array.isArray(entries)) throw new LlmFailure('usage_unavailable', `${label} did not return a model catalog.`).diagnose('catalog_unavailable', status);
+          const unique = new Map<string, LlmModel>();
+          for (const model of profile.mapCatalog(entries)) {
+            if (!model.slug.includes(key) && !model.displayName.includes(key)) unique.set(model.slug, model);
+          }
+          return [...unique.values()];
+        } catch (error) {
+          if (last || !(error instanceof LlmFailure) || error.code !== 'model_not_found') throw error;
+        }
+      }
+      return [];
+    }
+
+    return {
+      models: async () => catalog(await apiKey()),
+      async complete(request: LlmCompletion) {
+        const key = await apiKey();
+        const validate = outputValidator(request.schema);
+        const model = request.model ?? (profile.resolveDefault
+          ? profile.resolveDefault(await catalog(key), llmTaskGroup(request.task))?.slug : undefined);
+        if (!model) throw new LlmFailure('model_not_found', `Choose a model in Settings for ${label}.`);
+        const signal = AbortSignal.timeout(INFERENCE_DEADLINE_MS);
+        const input = [{ role: 'user' as const, content: request.input }];
+        const { $schema: _dialect, ...plainSchema } = request.schema;
+
+        const infer = (instructions: string, mode: 'schema' | 'plain') => runDispatch(
+          ctx, request.auditId, { provider: label, model, instructions, input }, async () => {
+            const responseFormat = mode === 'schema'
+              ? { response_format: { type: 'json_schema', json_schema: { name: request.schemaName, strict: true, schema: decoderSchema(request.schema) } } }
+              : profile.jsonObjectMode ? { response_format: { type: 'json_object' } } : {};
+            const { body, status } = await requestJson(label, `${base}/chat/completions`, {
+              method: 'POST', signal, headers: { ...JSON_HEADERS, authorization: `Bearer ${key}` },
+              body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, { role: 'user', content: request.input }],
+                ...responseFormat, ...profile.extraBody }),
+            }, (res, error) => mapFailure(profile, res.status, parseUpstreamError(error), res.headers.get('retry-after'), mode === 'schema'));
+            // Errors during generation can arrive as HTTP 200 with the error in the body.
+            const reply = replyOf(body);
+            const inBody = body && typeof body === 'object' && 'error' in body ? parseUpstreamError(body) : parseUpstreamError({ error: reply.choiceError });
+            if ((body && typeof body === 'object' && 'error' in body) || reply.choiceError) {
+              const code = inBody.code ?? 502;
+              throw mapFailure(profile, code, inBody, null, false).diagnose('http_status', code);
+            }
+            const text = reply.content;
+            const output = reply.finish === 'stop' && text !== undefined && text.length > 0 && text.length <= MAX_REPLY_CHARS
+              ? validate(text) : undefined;
+            if (output === undefined) throw invalidOutput(label, text, status);
+            return output;
+          });
+
+        const withRepair = async (instructions: string, mode: 'schema' | 'plain') => {
+          try {
+            return await infer(instructions, mode);
+          } catch (error) {
+            if (!(error instanceof LlmFailure) || error.code !== 'invalid_output') throw error;
+            return infer(`${instructions}\nThe previous answer did not match the schema. Return a corrected JSON object.`, mode);
+          }
+        };
+        try {
+          return await withRepair(request.instructions, 'schema');
+        } catch (error) {
+          if (!(error instanceof SchemaRejected)) throw error;
+          return withRepair(`${request.instructions}\n\nReturn only JSON matching this schema:\n${JSON.stringify(plainSchema)}`, 'plain');
+        }
+      },
+    };
+  };
+}
+
+export const openRouterProvider = openAiCompatibleProvider(COMPATIBLE_PROFILES.openrouter);
+export const geminiProvider = openAiCompatibleProvider(COMPATIBLE_PROFILES.gemini);
+export const openCodeProvider = openAiCompatibleProvider(COMPATIBLE_PROFILES.opencode);
