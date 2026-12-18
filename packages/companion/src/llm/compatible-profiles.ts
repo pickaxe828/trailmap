@@ -6,15 +6,16 @@ import { LlmFailure } from './provider';
 /** What the three keyed providers put in an error body: `{error}`, `[{error}]` (Gemini) or `{type:"error",error}` (OpenCode). */
 export interface UpstreamError { message: string; type?: string; status?: string; limitSource?: string; code?: number }
 
-export interface ErrorContext { status: number; error: UpstreamError; retryAfterMs?: number }
+export interface ErrorContext { status: number; error: UpstreamError; retryAfterMs?: number; now: number }
 
 /** Everything that differs between OpenRouter, the Gemini API and OpenCode. The shared factory does the rest. */
 export interface CompatibleProfile {
   id: 'openrouter' | 'gemini' | 'opencode';
-  label: string;
   /** Fixed endpoint; only the `TRAILMAP_*` variable below can replace it (tests). */
   baseUrl: string;
   baseUrlEnv: string;
+  /** Chat Completions path under `baseUrl`. Defaults to `/chat/completions`. */
+  completionsPath?: string;
   missingKey: string;
   /** Paths tried in order; a later one is used only if the earlier answers 404. */
   catalogPaths: string[];
@@ -52,7 +53,7 @@ export function parseUpstreamError(body: unknown): UpstreamError {
 const NO_UPSTREAM = /^No allowed providers are available/i;
 
 const openrouter: CompatibleProfile = {
-  id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', baseUrlEnv: 'TRAILMAP_OPENROUTER_BASE_URL',
+  id: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', baseUrlEnv: 'TRAILMAP_OPENROUTER_BASE_URL',
   missingKey: 'Save an OpenRouter API key in Trailmap Settings.',
   // The key-scoped list already respects the account's privacy settings; the public list is the fallback.
   catalogPaths: ['/models/user', '/models'],
@@ -67,7 +68,7 @@ const openrouter: CompatibleProfile = {
   extraBody: { provider: { data_collection: 'deny', require_parameters: true } },
   jsonObjectMode: true,
   schemaRejectionStatuses: [404, 503],
-  mapError({ status, error, retryAfterMs }) {
+  mapError({ status, error, retryAfterMs, now }) {
     if ((status === 404 && NO_UPSTREAM.test(error.message)) || status === 503) {
       return new LlmFailure('provider_rejected', 'No upstream allowed by your OpenRouter privacy settings serves this model. Pick another model in Trailmap Settings.');
     }
@@ -79,9 +80,9 @@ const openrouter: CompatibleProfile = {
     if (status === 403 && error.limitSource) return new LlmFailure('provider_quota_exceeded', 'Check your OpenRouter credits and key limits.');
     if (status === 429 && retryAfterMs === undefined && /per-day|daily|per day/i.test(error.message)) {
       // The free-model daily window resets at 00:00 UTC.
-      const now = new Date();
-      const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-      return new LlmFailure('provider_rate_limited', 'OpenRouter is rate limiting requests. Try again later.', { retryAfterMs: midnight - now.getTime() });
+      const current = new Date(now);
+      const midnight = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate() + 1);
+      return new LlmFailure('provider_rate_limited', 'OpenRouter is rate limiting requests. Try again later.', { retryAfterMs: midnight - now });
     }
   },
 };
@@ -89,7 +90,7 @@ const openrouter: CompatibleProfile = {
 const GEMINI_NOT_TEXT = /embedding|tts|image|live|transcribe|omni|robotics|decision|nano-banana|veo|lyria|genie|native-audio|computer-use/;
 
 const gemini: CompatibleProfile = {
-  id: 'gemini', label: 'Gemini API', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', baseUrlEnv: 'TRAILMAP_GEMINI_BASE_URL',
+  id: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', baseUrlEnv: 'TRAILMAP_GEMINI_BASE_URL',
   missingKey: 'Save a Gemini API key in Trailmap Settings.',
   catalogPaths: ['/models'],
   // The OpenAI-shaped list has no capability fields, so text generation is decided by id.
@@ -109,9 +110,10 @@ const gemini: CompatibleProfile = {
 };
 
 const opencode: CompatibleProfile = {
-  id: 'opencode', label: 'OpenCode', baseUrl: 'https://opencode.ai/inference/openai/v1', baseUrlEnv: 'TRAILMAP_OPENCODE_BASE_URL',
+  id: 'opencode', baseUrl: 'https://opencode.ai/inference', baseUrlEnv: 'TRAILMAP_OPENCODE_BASE_URL',
+  completionsPath: '/openai/v1/chat/completions',
   missingKey: 'Save an OpenCode API key in Trailmap Settings.',
-  catalogPaths: ['/models'],
+  catalogPaths: ['/v1/models'],
   // Free models answer 403 to every client but OpenCode itself, so only paid Chat Completions text models are listed.
   mapCatalog: (entries) => entries.flatMap((entry) => {
     const fields = entry && typeof entry === 'object' ? entry as Record<string, any> : {};

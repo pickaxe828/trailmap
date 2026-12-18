@@ -5,19 +5,19 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
-import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmProviderId, KeyedProviderId, type LlmTaskGroup } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmProviderId, type KeyedProviderId, type LlmTaskGroup } from '@trailmap/shared';
 import { useEffect, useState } from 'react';
 import type { CompanionStatus, ResponseFor } from '../companion/client';
 import { onCompanionEvent, requestCompanion } from '../companion/relay';
 import { ChatGptConnection } from '../ui/ChatGptConnection';
 import {
-  COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, keyProviderLabel, offeredKeyProviders, pickerState,
-  providerStatusText, vanishedModelMessage, keyShortName,
+  COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, isKeyedProvider, keyProviderLabel,
+  keyProvidersFor, offeredKeyProviders, pickerState, providerShortName, providerStatusText, requiresModelChoice,
+  vanishedModelMessage,
 } from './providers';
 import { onModelRoutesChanged, readModelRoutes, saveModelRoute, type ModelRoutes } from './settings';
 
 type Catalog = ResponseFor<'llm.models'>;
-const isKeyed = (provider: LlmProviderId): provider is KeyedProviderId => KeyedProviderId.safeParse(provider).success;
 
 const TASK_HINTS: Record<LlmTaskGroup, string> = {
   extraction: 'Lighter models are usually faster and use less of your plan or budget for frequent Page extraction.',
@@ -31,7 +31,6 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   const [keyInputs, setKeyInputs] = useState<Partial<Record<KeyedProviderId, string>>>({});
   const [keySets, setKeySets] = useState<Partial<Record<KeyedProviderId, boolean>>>({});
   const { providers: keyProviders, needsUpdate } = offeredKeyProviders(companion);
-  const providersKey = keyProviders.join();
   const [routes, setRoutes] = useState<ModelRoutes>();
   const [version, refresh] = useState(0);
   const [error, setError] = useState<string>();
@@ -61,7 +60,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
     setCatalogError(undefined);
     setKeySets({});
     if (connected) {
-      for (const provider of providersKey.split(',') as KeyedProviderId[]) {
+      for (const provider of keyProvidersFor(!needsUpdate)) {
         void requestCompanion('keys.status', { provider }).then(
           ({ keySet }) => { if (current) setKeySets((sets) => ({ ...sets, [provider]: keySet })); },
           () => {}, // An unavailable secret store must not hide the other provider catalogs.
@@ -79,7 +78,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
       setKeyInputs({});
     }
     return () => { current = false; };
-  }, [connected, version, providersKey]);
+  }, [connected, version, needsUpdate]);
 
   async function saveKey(provider: KeyedProviderId) {
     const key = keyInputs[provider] ?? '';
@@ -112,7 +111,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
     if (!routes) return null;
     const route = routes[group];
     const models = modelsFor(route.provider);
-    const shown = LlmProviderId.options.filter((provider) => !isKeyed(provider) || keyProviders.includes(provider));
+    const shown = LlmProviderId.options.filter((provider) => !isKeyedProvider(provider) || keyProviders.includes(provider));
     const choices = shown.map((provider) => ({ value: provider, label: LLM_PROVIDER_NAMES[provider],
       disabled: provider !== 'chatgpt' && provider !== route.provider && modelsFor(provider).length === 0 }));
     const defaults = catalog?.providers?.find(({ provider }) => provider === route.provider)?.defaultModels;
@@ -131,9 +130,8 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
         <Heading level={3}>{title}</Heading>
         <Selector label={`${title} provider`} options={choices} value={route.provider} onChange={(value) => {
           const provider = LlmProviderId.parse(value);
-          if (provider === 'chatgpt') return save(provider);
+          if (provider === 'chatgpt' || requiresModelChoice(provider)) return save(provider);
           const available = modelsFor(provider);
-          if (provider === 'openrouter' || provider === 'opencode' || provider === 'gemini') return save(provider);
           const preferred = provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group] : undefined;
           save(provider, available.find(({ value }) => value === preferred)?.value ?? available[0]?.value);
         }} />
@@ -155,8 +153,8 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
       {connected && (
         <VStack gap={2} hAlign="start">
           <ChatGptConnection />
-          {catalog && LlmProviderId.options.filter((provider) => !isKeyed(provider) || keyProviders.includes(provider)).map((provider) => (
-            <Text as="p" key={provider}>{LLM_PROVIDER_NAMES[provider]}: {providerStatusText(catalog, provider, isKeyed(provider) ? keySets[provider] : undefined)}</Text>
+          {catalog && LlmProviderId.options.filter((provider) => !isKeyedProvider(provider) || keyProviders.includes(provider)).map((provider) => (
+            <Text as="p" key={provider}>{LLM_PROVIDER_NAMES[provider]}: {providerStatusText(catalog, provider, isKeyedProvider(provider) ? keySets[provider] : undefined)}</Text>
           ))}
           {catalog?.providers?.find(({ provider, error }) => provider === 'ollama' && error === 'provider_unreachable') && (
             <Text type="supporting">Start Ollama on this computer, install a local model, then refresh providers.</Text>
@@ -172,9 +170,9 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
               <TextInput label={keyProviderLabel(provider)} type="password" autoComplete="off" hasSpellCheck={false}
                 value={keyInputs[provider] ?? ''} onChange={(value) => setKeyInputs((inputs) => ({ ...inputs, [provider]: value }))} width="100%" />
               <HStack gap={2} wrap="wrap">
-                <Button label={`Save ${keyShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
+                <Button label={`Save ${providerShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
                   isDisabled={!(keyInputs[provider] ?? '').trim()} />
-                {keySets[provider] && <Button label={`Remove ${keyShortName(provider)} key`} variant="destructive" size="sm"
+                {keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
                   clickAction={() => removeKey(provider)} />}
               </HStack>
             </VStack>

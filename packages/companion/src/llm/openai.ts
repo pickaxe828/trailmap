@@ -173,6 +173,7 @@ export function openAiProvider(ctx: CompanionContext): LlmProvider {
       }
     },
     models: async () => (await models(AbortSignal.timeout(IDLE_MS))).listedModels,
+    resolveDefault: resolveChatGptDefault,
   };
 }
 

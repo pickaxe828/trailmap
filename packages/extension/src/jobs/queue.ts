@@ -114,9 +114,10 @@ export class JobQueue {
         .between(['pending', 0, -Infinity], ['pending', Infinity, Infinity])
         .filter((job) => job.availableAt <= now && (!planHeld || routeFor(job)?.provider !== 'chatgpt')).first();
       if (!next) return;
-      const job = { ...next, status: 'leased', lease: { token: crypto.randomUUID(), until: now + JOB_LEASE_MS } } as const;
+      const route = routeFor(next);
+      const job = { ...next, status: 'leased', lease: { token: crypto.randomUUID(), until: now + JOB_LEASE_MS, ...(route ? { provider: route.provider } : {}) } } as const;
       await jobs.put(job);
-      return { job, route: routeFor(job) };
+      return { job, route };
     });
   }
 
@@ -134,8 +135,8 @@ export class JobQueue {
         const at = this.now();
         const code = attempt.error instanceof CompanionRequestError ? attempt.error.code : 'internal';
         const change = failure(job, attempt.error, usesChatGptPlan ? hold : undefined, at);
-        const lastError = { code, at, attempts: (job.lastError?.attempts ?? job.failures) + 1 };
-        await jobs.update(job.id, { ...change.job, lastError, lease: undefined });
+        const lastError = { code, at, attempts: (job.lastError?.attempts ?? job.failures) + 1, ...(route ? { provider: route.provider } : {}) };
+        await jobs.update(job.id, { ...change.job, lastError, ...(route ? { lastProvider: route.provider, lastAttemptAt: at } : {}), lease: undefined });
         if (change.hold) await queueHolds.put(change.hold);
         if (route && code !== 'dispatch_cancelled') {
           const previous = await modelHealth.get('jobs');
@@ -152,7 +153,8 @@ export class JobQueue {
         await jobs.update(job.id, { status: 'pending', availableAt: result.retryAt, lease: undefined });
         return;
       }
-      await jobs.update(job.id, { status: 'done', lease: undefined });
+      const attemptFields = route && !commit?.localOnly ? { lastProvider: route.provider, lastAttemptAt: this.now() } : {};
+      await jobs.update(job.id, { status: 'done', ...attemptFields, lease: undefined });
       if (route && !commit?.localOnly) {
         await modelHealth.delete('jobs');
         if (usesChatGptPlan && hold?.reason === 'usage_limit_exceeded') await queueHolds.delete('ai');

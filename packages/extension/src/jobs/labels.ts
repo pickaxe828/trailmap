@@ -1,5 +1,6 @@
 import { LLM_PROVIDER_NAMES, type LlmProviderId } from '@trailmap/shared';
 import type { RequestErrorCode } from '../companion/client';
+import { providerShortName } from '../llm/providers';
 import { isModelJob, type ModelJobKind } from './types';
 
 export const MODEL_JOB_LABELS: Record<ModelJobKind, string> = {
@@ -31,7 +32,11 @@ export function modelFailureMessage(code: RequestErrorCode, provider?: LlmProvid
     case 'not_signed_in': return 'Sign in with ChatGPT to use your plan.';
     case 'plan_usage_not_granted': return 'Enable ChatGPT plan usage to continue.';
     case 'not_eligible': return 'This ChatGPT account cannot use plan usage.';
-    case 'api_key_missing': return provider ? `Save ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name.replace(/ API$/, '')} API key in Settings.` : 'Save an API key in Settings.';
+    case 'api_key_missing': {
+      if (!provider) return 'Save an API key in Settings.';
+      const short = providerShortName(provider);
+      return `Save ${/^[AEIOU]/.test(short) ? 'an' : 'a'} ${short} API key in Settings.`;
+    }
     case 'invalid_api_key': return `${name} did not accept the saved API key or its permissions.`;
     case 'provider_quota_exceeded': return 'Check the model provider’s billing and spend limits.';
     case 'provider_rate_limited': return `${name} is receiving too many requests.`;

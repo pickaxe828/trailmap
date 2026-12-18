@@ -96,14 +96,37 @@ test('ineligibility stops the queue until the user successfully signs in again',
   expect(await resumed.runNext()).toBe(true);
 });
 
-test('job diagnostics preserve the stable failure and attempt count, never the error text', async () => {
+test('job diagnostics preserve the stable failure, provider and attempt count, never the error text', async () => {
   await enqueue('unavailable');
   const queue = worker(async () => { throw new CompanionRequestError('usage_unavailable', 'private provider text'); });
-  await queue.runNext();
-  expect((await db.jobs.toArray())[0]?.lastError).toEqual({ code: 'usage_unavailable', at: now, attempts: 1 });
+  await queue.runNext(() => ({ provider: 'openrouter' }));
+  expect((await db.jobs.toArray())[0]).toMatchObject({
+    lastProvider: 'openrouter', lastAttemptAt: now,
+    lastError: { code: 'usage_unavailable', at: now, attempts: 1, provider: 'openrouter' },
+  });
   now += 5_000;
-  await queue.runNext();
-  expect((await db.jobs.toArray())[0]?.lastError).toEqual({ code: 'usage_unavailable', at: now, attempts: 2 });
+  await queue.runNext(() => ({ provider: 'gemini' }));
+  expect((await db.jobs.toArray())[0]).toMatchObject({
+    lastProvider: 'gemini', lastAttemptAt: now,
+    lastError: { code: 'usage_unavailable', at: now, attempts: 2, provider: 'gemini' },
+  });
+});
+
+test('completed model jobs record the handling provider on the attempt, except local-only commits', async () => {
+  await enqueue('handled');
+  await enqueue('local');
+  const queue = new JobQueue(db, () => now, {
+    ...discardJobs,
+    page_enrichment: async ({ payload }) => payload.canonicalUrl === 'local'
+      ? { commit: async () => {}, localOnly: true }
+      : undefined,
+  });
+  await queue.runNext(() => ({ provider: 'opencode' }));
+  now += 1_000;
+  await queue.runNext(() => ({ provider: 'gemini' }));
+  const jobs = await db.jobs.toArray();
+  expect(jobs.find(({ key }) => key === 'handled')).toMatchObject({ status: 'done', lastProvider: 'opencode', lastAttemptAt: 1_000_000 });
+  expect(jobs.find(({ key }) => key === 'local')?.lastProvider).toBeUndefined();
 });
 
 test('three consecutive failures in a rolling ten-minute window raise attention until a model job succeeds', async () => {

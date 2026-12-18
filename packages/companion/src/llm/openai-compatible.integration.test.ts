@@ -8,6 +8,7 @@ import { FileSecretStore } from '../secrets';
 
 type Id = 'openrouter' | 'gemini' | 'opencode';
 const IDS: Id[] = ['openrouter', 'gemini', 'opencode'];
+const FIXED_NOW = Date.UTC(2026, 11, 19, 22, 30, 0);
 const keyOf = (id: Id) => `fixture-only-${id}-key`;
 const logs: string[] = [];
 let dir: string;
@@ -15,7 +16,7 @@ let ctx: CompanionContext;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'trailmap-compat-'));
   logs.length = 0;
-  ctx = { env: {}, secrets: new FileSecretStore(join(dir, 'secrets.json')), log: (line) => logs.push(line) };
+  ctx = { env: {}, secrets: new FileSecretStore(join(dir, 'secrets.json')), log: (line) => logs.push(line), now: () => FIXED_NOW };
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -48,7 +49,7 @@ async function withApi(id: Id, handler: (seen: Seen, count: number) => Response 
       return handler(entry, seen.length);
     },
   });
-  ctx.env[`TRAILMAP_${id.toUpperCase()}_BASE_URL`] = `${server.url.origin}/v1`;
+  ctx.env[`TRAILMAP_${id.toUpperCase()}_BASE_URL`] = id === 'opencode' ? `${server.url.origin}/inference` : `${server.url.origin}/v1`;
   try { await run(seen); } finally { await server.stop(true); }
 }
 const inferences = (seen: Seen[]) => seen.filter((entry) => entry.method === 'POST');
@@ -70,7 +71,7 @@ for (const id of IDS) {
       const reply = await completion(id, { auditId: crypto.randomUUID() });
       expect(reply).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
       expect(seen).toHaveLength(1);
-      expect(seen[0]).toMatchObject({ method: 'POST', path: '/v1/chat/completions', auth: `Bearer ${keyOf(id)}` });
+      expect(seen[0]).toMatchObject({ method: 'POST', path: id === 'opencode' ? '/inference/openai/v1/chat/completions' : '/v1/chat/completions', auth: `Bearer ${keyOf(id)}` });
       expect(seen[0]!.body).toMatchObject({
         model: 'vendor/model-a',
         messages: [{ role: 'system', content: 'Extract takeaways.' }, { role: 'user', content: 'This Page is about CRDTs.' }],
@@ -194,10 +195,14 @@ test('OpenRouter error quirks: routing 404, credit kinds, budget 403, errors ins
   expect(await reply(403, err(403, 'forbidden'))).toMatchObject({ code: 'invalid_api_key' });
   expect(await reply(200, err(502, 'upstream down'))).toMatchObject({ code: 'usage_unavailable' });
   expect(await reply(200, { choices: [{ error: { code: 429, message: 'slow' }, message: { content: '{' } }] })).toMatchObject({ code: 'provider_rate_limited' });
-  const daily = await reply(429, err(429, 'Rate limit exceeded: free-models-per-day. Add credits to unlock more.')) as { retryAfterMs: number };
-  const untilMidnight = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now();
-  expect(daily).toMatchObject({ code: 'provider_rate_limited' });
-  expect(Math.abs(daily.retryAfterMs - untilMidnight)).toBeLessThan(5_000);
+  expect(await reply(200, { error: null, choices: [{ error: null, message: { role: 'assistant', content: validText }, finish_reason: 'stop' }] }))
+    .toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+  expect(await reply(200, { error: null, choices: [{ error: { code: 429, message: 'slow' }, message: { content: '{' } }] }))
+    .toMatchObject({ code: 'provider_rate_limited' });
+  const daily = await reply(429, err(429, 'Rate limit exceeded: free-models-per-day. Add credits to unlock more.'));
+  expect(daily).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 90 * 60_000 });
+  const httpDate = new Date(FIXED_NOW + 30_000).toUTCString();
+  expect(await reply(429, err(429, 'slow'), { 'retry-after': httpDate })).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 30_000 });
 });
 
 test('OpenRouter falls back to plain instructions when no allowed upstream supports response_format', async () => {
@@ -266,11 +271,14 @@ test('OpenCode catalog keeps paid chat-completions text models only', async () =
   await saveKey('opencode');
   const entry = (id: string, extra: object = {}) => ({ id, name: id.toUpperCase(), type: 'chat', modalities: { output: ['text'] },
     api: { 'chat-completions': { base_url: 'x' } }, cost: { text: { input: { price: 0.5 } } }, ...extra });
-  await withApi('opencode', () => Response.json({ data: [
-    entry('paid'), entry('free', { cost: { text: { input: { price: 0 } } } }), entry('responses-only', { api: { responses: {} } }),
-    entry('embed', { type: 'embedding' }), entry('image-out', { modalities: { output: ['image'] } }),
-  ] }), async () => {
+  await withApi('opencode', (seen) => seen.method === 'GET' && seen.path === '/inference/v1/models'
+    ? Response.json({ data: [
+      entry('paid'), entry('free', { cost: { text: { input: { price: 0 } } } }), entry('responses-only', { api: { responses: {} } }),
+      entry('embed', { type: 'embedding' }), entry('image-out', { modalities: { output: ['image'] } }),
+    ] })
+    : Response.json({ error: { message: 'not found' } }, { status: 404 }), async (seen) => {
     expect((await catalogOf()).models.filter((m) => m.provider === 'opencode')).toEqual([{ provider: 'opencode', slug: 'paid', displayName: 'PAID' }]);
+    expect(seen[0]).toMatchObject({ method: 'GET', path: '/inference/v1/models', auth: `Bearer ${keyOf('opencode')}` });
   });
 });
 
@@ -303,7 +311,13 @@ test('Gemini notes default steps to the newest Flash, then Flash-Lite, and is ab
   expect(await status(['gemini-3.5-flash-lite', 'gemini-3.8-flash'])).toEqual({ provider: 'gemini', defaultModels: { extraction: 'gemini-3.5-flash-lite', notes: 'gemini-3.8-flash' } });
   expect(await status(['gemini-3.5-flash-lite'])).toEqual({ provider: 'gemini', defaultModels: { extraction: 'gemini-3.5-flash-lite', notes: 'gemini-3.5-flash-lite' } });
   expect(await status(['gemini-3.8-flash'])).toEqual({ provider: 'gemini', defaultModels: { extraction: 'gemini-3.8-flash', notes: 'gemini-3.8-flash' } });
+  expect(await status(['gemini-helium'])).toEqual({ provider: 'gemini', defaultModels: { notes: 'gemini-helium' } });
   expect(await status(['gemini-4-neon'])).toEqual({ provider: 'gemini' });
+  await withApi('gemini', (entry) => entry.method === 'GET' ? Response.json({ data: [{ id: 'gemini-helium' }] }) : chat(validText), async (seen) => {
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'error', code: 'model_not_found', message: expect.stringContaining('Choose a model in Settings') });
+    expect(await completion('gemini', { model: undefined, task: 'field_notes' })).toMatchObject({ type: 'llm.complete' });
+    expect(inferences(seen).map((entry) => entry.body.model)).toEqual(['gemini-helium']);
+  });
   let reply: unknown;
   await withApi('gemini', () => Response.json({ data: [{ id: 'gemini-4-neon' }] }), async () => { reply = await completion('gemini', { model: undefined }); });
   expect(reply).toMatchObject({ type: 'error', code: 'model_not_found', message: expect.stringContaining('Choose a model in Settings') });

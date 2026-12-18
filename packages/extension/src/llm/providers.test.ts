@@ -5,7 +5,7 @@ import {
   KEY_PROVIDER_COPY, offeredKeyProviders, pickerState, providerStatusText, SUBSCRIPTION_SIGN_IN_COPY,
 } from './providers';
 
-const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | string; defaultModels?: { extraction: string; notes: string } }>,
+const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | string; defaultModels?: { extraction?: string; notes?: string } }>,
   models: Array<{ provider: LlmProviderId; slug: string; displayName: string }> = []) =>
   ({ type: 'llm.models' as const, id: 'x', models, providers } as Parameters<typeof providerStatusText>[0]);
 
@@ -34,6 +34,11 @@ test('OpenRouter and OpenCode need a model choice; Gemini shows its resolved def
   expect(pickerState({ provider: 'opencode', group: 'extraction', models, route: {} })).toEqual({ kind: 'needs-choice' });
   expect(pickerState({ provider: 'gemini', group: 'notes', models: [{ value: 'gemini-helium', label: 'Helium' }], route: {},
     defaults: { extraction: 'gemini-3.5-flash-lite', notes: 'gemini-helium' } })).toEqual({ kind: 'default', slug: 'gemini-helium', label: 'Helium' });
+  // Partial Gemini defaults (e.g. only Helium listed): notes gets its default, extraction asks for a choice.
+  expect(pickerState({ provider: 'gemini', group: 'notes', models: [{ value: 'gemini-helium', label: 'Helium' }], route: {},
+    defaults: { notes: 'gemini-helium' } })).toEqual({ kind: 'default', slug: 'gemini-helium', label: 'Helium' });
+  expect(pickerState({ provider: 'gemini', group: 'extraction', models: [{ value: 'gemini-helium', label: 'Helium' }], route: {},
+    defaults: { notes: 'gemini-helium' } })).toEqual({ kind: 'needs-choice' });
   // Gemini with no resolvable default asks for a choice.
   expect(pickerState({ provider: 'gemini', group: 'notes', models, route: {} })).toEqual({ kind: 'needs-choice' });
   expect(pickerState({ provider: 'openrouter', group: 'notes', models, route: { model: 'a/b' } })).toEqual({ kind: 'chosen' });

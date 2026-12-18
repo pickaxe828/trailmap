@@ -49,8 +49,10 @@ export type Job<K extends JobKind = JobKind> = JobSpec<K> & {
   status: 'pending' | 'leased' | 'done' | 'failed';
   availableAt: number;
   failures: number;
-  lastError?: { code: RequestErrorCode; at: number; attempts: number };
-  lease?: { token: string; until: number };
+  lastProvider?: LlmProviderId;
+  lastAttemptAt?: number;
+  lastError?: { code: RequestErrorCode; at: number; attempts: number; provider?: LlmProviderId };
+  lease?: { token: string; until: number; provider?: LlmProviderId };
 };
 
 export function canRetryModelJob(job: Job, hold: QueueHold | undefined, now: number) {

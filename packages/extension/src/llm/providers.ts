@@ -1,16 +1,23 @@
-import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, type KeyedProviderId, type LlmProviderId, type LlmTaskGroup } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, KeyedProviderId, LLM_PROVIDER_NAMES, type LlmProviderId, type LlmTaskGroup } from '@trailmap/shared';
 import type { CompanionStatus, ResponseFor } from '../companion/client';
 
-/** Providers whose key field Settings may offer, in display order. */
-const KEYED_ORDER: readonly KeyedProviderId[] = ['anthropic', 'openrouter', 'gemini', 'opencode'];
+const ANTHROPIC_ONLY: readonly KeyedProviderId[] = ['anthropic'];
+
+export function isKeyedProvider(provider: LlmProviderId): provider is KeyedProviderId {
+  return KeyedProviderId.safeParse(provider).success;
+}
+
+export function keyProvidersFor(supportsKeyed: boolean): readonly KeyedProviderId[] {
+  return supportsKeyed ? KeyedProviderId.options : ANTHROPIC_ONLY;
+}
 
 /**
  * The companion only knows the new providers once its hello carries `keyedProviders`.
  * Without it Settings keeps the Anthropic key and tells the user to update.
  */
-export function offeredKeyProviders(companion: CompanionStatus): { providers: KeyedProviderId[]; needsUpdate: boolean } {
+export function offeredKeyProviders(companion: CompanionStatus): { providers: readonly KeyedProviderId[]; needsUpdate: boolean } {
   const supported = companion.state === 'connected' && companion.keyedProviders === true;
-  return { providers: supported ? [...KEYED_ORDER] : ['anthropic'], needsUpdate: !supported };
+  return { providers: keyProvidersFor(supported), needsUpdate: !supported };
 }
 
 export const COMPANION_UPDATE_COPY =
@@ -20,7 +27,7 @@ export const SUBSCRIPTION_SIGN_IN_COPY =
   'Sign in with Google and Sign in with Claude are not offered: those subscription sign-ins are licensed only for the vendors’ own apps, and using them in other tools can get the account suspended. Use an API key instead.';
 
 /** Per-provider help shown beside the key field. Written against docs/notes/research/keyed-providers.md §6. */
-export const KEY_PROVIDER_COPY: Record<KeyedProviderId, { privacy: string; keyHelp?: string }> = {
+export const KEY_PROVIDER_COPY: Record<KeyedProviderId, { privacy: string }> = {
   anthropic: { privacy: 'Anthropic’s API terms apply to what Trailmap sends.' },
   openrouter: {
     privacy: 'Trailmap asks OpenRouter to route only to upstream providers it lists as not storing or training on prompts. That is a request, not a guarantee, and some models may have no such upstream.',
@@ -37,7 +44,7 @@ type Catalog = ResponseFor<'llm.models'>;
 
 /** One shared status vocabulary for every provider (the Anthropic wording from before). */
 export function providerStatusText(catalog: Catalog, provider: LlmProviderId, keySet: boolean | undefined): string {
-  const keyed = (KEYED_ORDER as readonly string[]).includes(provider);
+  const keyed = isKeyedProvider(provider);
   const status = catalog.providers?.find((entry) => entry.provider === provider);
   if (keyed && keySet === false) return 'No key saved';
   switch (status?.error) {
@@ -60,7 +67,11 @@ export function providerStatusText(catalog: Catalog, provider: LlmProviderId, ke
 }
 
 /** Providers where Trailmap never guesses a model: the user must choose, unless the companion resolved a default. */
-const CHOICE_REQUIRED: readonly LlmProviderId[] = ['openrouter', 'opencode', 'gemini'];
+const CHOICE_REQUIRED: ReadonlySet<LlmProviderId> = new Set(['openrouter', 'opencode', 'gemini']);
+
+export function requiresModelChoice(provider: LlmProviderId): boolean {
+  return CHOICE_REQUIRED.has(provider);
+}
 
 export type PickerState =
   | { kind: 'chosen' }
@@ -71,24 +82,24 @@ export type PickerState =
 
 export function pickerState({ provider, group, models, route, defaults }: {
   provider: LlmProviderId; group: LlmTaskGroup; models: Array<{ value: string; label: string }>;
-  route: { model?: string }; defaults?: { extraction: string; notes: string };
+  route: { model?: string }; defaults?: { extraction?: string; notes?: string };
 }): PickerState {
   if (route.model) return models.some(({ value }) => value === route.model) ? { kind: 'chosen' } : { kind: 'vanished', model: route.model };
   const resolved = defaults?.[group] ?? (provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group]
-    : CHOICE_REQUIRED.includes(provider) ? undefined : models[0]?.value);
+    : requiresModelChoice(provider) ? undefined : models[0]?.value);
   if (resolved) return { kind: 'default', slug: resolved, label: models.find(({ value }) => value === resolved)?.label ?? resolved };
-  return CHOICE_REQUIRED.includes(provider) ? { kind: 'needs-choice' } : { kind: 'none' };
+  return requiresModelChoice(provider) ? { kind: 'needs-choice' } : { kind: 'none' };
 }
 
 export function vanishedModelMessage(provider: LlmProviderId, model: string): string {
   return `${model} is no longer available from ${LLM_PROVIDER_NAMES[provider]}. Choose another model.`;
 }
 
-export function keyProviderLabel(provider: KeyedProviderId): string {
-  return provider === 'anthropic' ? 'Anthropic API key' : `${LLM_PROVIDER_NAMES[provider].replace(/ API$/, '')} API key`;
+/** "Gemini API" becomes "Gemini": avoids repeating "API" and keeps button names distinct from the key field's label. */
+export function providerShortName(provider: LlmProviderId): string {
+  return LLM_PROVIDER_NAMES[provider].replace(/ API$/, '');
 }
 
-/** "Gemini API" becomes "Gemini": button names must not match the key field's own label. */
-export function keyShortName(provider: KeyedProviderId): string {
-  return LLM_PROVIDER_NAMES[provider].replace(/ API$/, '');
+export function keyProviderLabel(provider: KeyedProviderId): string {
+  return `${providerShortName(provider)} API key`;
 }
