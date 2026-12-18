@@ -166,7 +166,9 @@ export const test = base.extend<Fixtures & Options, WorkerFixtures>({
     const origin = `http://127.0.0.1:${FIXTURE_PORT}`;
     await use({ TRAILMAP_COMPANION_DATA_DIR: companionDataDir, TRAILMAP_SECRET_STORE: 'file',
       TRAILMAP_OPENAI_AUTH_BASE_URL: origin, TRAILMAP_OPENAI_BASE_URL: `${origin}/v1`,
-      TRAILMAP_ANTHROPIC_BASE_URL: `${origin}/v1`, TRAILMAP_OLLAMA_BASE_URL: origin });
+      TRAILMAP_ANTHROPIC_BASE_URL: `${origin}/v1`, TRAILMAP_OLLAMA_BASE_URL: origin,
+      TRAILMAP_OPENROUTER_BASE_URL: `${origin}/v1`, TRAILMAP_GEMINI_BASE_URL: `${origin}/v1`,
+      TRAILMAP_OPENCODE_BASE_URL: `${origin}/v1` });
   },
 
   installCompanion: async ({ userDataDir }, use) => {
