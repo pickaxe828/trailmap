@@ -1,6 +1,6 @@
 # Implementation notes
 
-Notes written while building Trailmap. They record why the code is the way it is: library quirks, harness details, live-site checks and decisions a ticket did not cover. `AGENTS.md` links to the ones that matter for each area.
+Notes written while building Trailmap. They record why the code is the way it is: library quirks, harness details, live-site checks and decisions a ticket did not cover. The area docs in `docs/areas/` link to the ones that matter for each area.
 
 | Path | What it is |
 |---|---|
