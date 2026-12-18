@@ -78,7 +78,7 @@ export const ProviderModel = LlmModel.extend({ provider: LlmProviderId });
 export const ProviderCatalogStatus = z.object({
   provider: LlmProviderId,
   error: LlmErrorCode.or(z.literal('internal')).optional(),
-  defaultModels: z.object({ extraction: LlmModel.shape.slug, notes: LlmModel.shape.slug }).optional(),
+  defaultModels: z.object({ extraction: LlmModel.shape.slug.optional(), notes: LlmModel.shape.slug.optional() }).optional(),
 });
 
 /** Leaves room for the companion's upstream deadline and Native Messaging. */

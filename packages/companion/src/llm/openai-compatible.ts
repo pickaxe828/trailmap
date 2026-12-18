@@ -1,26 +1,18 @@
-import { llmTaskGroup, type LlmModel, type LlmCompletion } from '@trailmap/shared';
+import { LLM_PROVIDER_NAMES, llmTaskGroup, type LlmModel, type LlmCompletion } from '@trailmap/shared';
 import type { CompanionContext } from '../handle';
 import { decoderSchema } from './decoder-schema';
-import { CATALOG_DEADLINE_MS, INFERENCE_DEADLINE_MS, JSON_HEADERS, requestJson, runDispatch } from './http';
+import { CATALOG_DEADLINE_MS, INFERENCE_DEADLINE_MS, JSON_HEADERS, requestJson, retryAfterMs, runDispatch } from './http';
 import { COMPATIBLE_PROFILES, parseUpstreamError, type CompatibleProfile, type UpstreamError } from './compatible-profiles';
-import { invalidOutput, LlmFailure, outputValidator, type LlmProvider } from './provider';
+import { invalidOutput, keyAccount, LlmFailure, outputValidator, type LlmProvider } from './provider';
 
 const SCHEMA_WORDS = /response_format|json_schema|structured/i;
 const MAX_REPLY_CHARS = 1_048_576;
-const MAX_RETRY_AFTER_S = 900;
 
 /** The provider refused the schema-constrained request itself, not the task. */
 class SchemaRejected extends LlmFailure {}
 
-function retryAfterMs(header: string | null) {
-  if (header === null) return;
-  const seconds = /^\d+$/.test(header) ? Number(header) : (Date.parse(header) - Date.now()) / 1000;
-  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : undefined;
-}
-
 /** Never surfaces upstream text: every message here is fixed. */
-function genericError(profile: CompatibleProfile, status: number, retry: number | undefined) {
-  const { label } = profile;
+function genericError(label: string, status: number, retry: number | undefined) {
   if (status === 401 || status === 403) return new LlmFailure('invalid_api_key', `${label} did not accept the saved API key or its permissions.`);
   if (status === 402) return new LlmFailure('provider_quota_exceeded', `Check your ${label} billing and credit.`);
   if (status === 404) return new LlmFailure('model_not_found', `The selected ${label} model is not available.`);
@@ -30,13 +22,16 @@ function genericError(profile: CompatibleProfile, status: number, retry: number 
   return new LlmFailure('provider_rejected', `${label} rejected the model request.`);
 }
 
-function mapFailure(profile: CompatibleProfile, status: number, error: UpstreamError, retryHeader: string | null, detectSchemaRejection: boolean) {
+function mapFailure(
+  profile: CompatibleProfile, label: string, status: number, error: UpstreamError,
+  retryHeader: string | null, detectSchemaRejection: boolean, now: number,
+) {
   if (detectSchemaRejection && SCHEMA_WORDS.test(error.message)
     && (status === 400 || profile.schemaRejectionStatuses.includes(status))) {
-    return new SchemaRejected('provider_rejected', `${profile.label} does not accept schema-constrained output for this model.`);
+    return new SchemaRejected('provider_rejected', `${label} does not accept schema-constrained output for this model.`);
   }
-  const retry = retryAfterMs(retryHeader);
-  return profile.mapError?.({ status, error, retryAfterMs: retry }) ?? genericError(profile, status, retry);
+  const retry = retryAfterMs(retryHeader, now);
+  return profile.mapError?.({ status, error, retryAfterMs: retry, now }) ?? genericError(label, status, retry);
 }
 
 function replyOf(body: unknown) {
@@ -51,9 +46,10 @@ function replyOf(body: unknown) {
 
 export function openAiCompatibleProvider(profile: CompatibleProfile) {
   return (ctx: CompanionContext): LlmProvider => {
-    const { label } = profile;
+    const label = LLM_PROVIDER_NAMES[profile.id];
+    const now = ctx.now ?? Date.now;
     const base = (ctx.env[profile.baseUrlEnv] ?? profile.baseUrl).replace(/\/+$/, '');
-    const account = `${profile.id}.api-key`;
+    const account = keyAccount(profile.id);
     async function apiKey() {
       const key = await ctx.secrets.get(account);
       if (!key) throw new LlmFailure('api_key_missing', profile.missingKey);
@@ -66,7 +62,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
         const last = index === profile.catalogPaths.length - 1;
         try {
           const { body, status } = await requestJson(label, `${base}${path}`, { signal, headers: { authorization: `Bearer ${key}` } },
-            (res, error) => mapFailure(profile, res.status, parseUpstreamError(error), res.headers.get('retry-after'), false));
+            (res, error) => mapFailure(profile, label, res.status, parseUpstreamError(error), res.headers.get('retry-after'), false, now()));
           const root = body && typeof body === 'object' ? body as { data?: unknown; models?: unknown } : {};
           const entries = Array.isArray(root.data) ? root.data : root.models;
           if (!Array.isArray(entries)) throw new LlmFailure('usage_unavailable', `${label} did not return a model catalog.`).diagnose('catalog_unavailable', status);
@@ -84,6 +80,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
 
     return {
       models: async () => catalog(await apiKey()),
+      ...(profile.resolveDefault ? { resolveDefault: profile.resolveDefault } : {}),
       async complete(request: LlmCompletion) {
         const key = await apiKey();
         const validate = outputValidator(request.schema);
@@ -99,17 +96,19 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
             const responseFormat = mode === 'schema'
               ? { response_format: { type: 'json_schema', json_schema: { name: request.schemaName, strict: true, schema: decoderSchema(request.schema) } } }
               : profile.jsonObjectMode ? { response_format: { type: 'json_object' } } : {};
-            const { body, status } = await requestJson(label, `${base}/chat/completions`, {
+            const { body, status } = await requestJson(label, `${base}${profile.completionsPath ?? '/chat/completions'}`, {
               method: 'POST', signal, headers: { ...JSON_HEADERS, authorization: `Bearer ${key}` },
               body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, { role: 'user', content: request.input }],
                 ...responseFormat, ...profile.extraBody }),
-            }, (res, error) => mapFailure(profile, res.status, parseUpstreamError(error), res.headers.get('retry-after'), mode === 'schema'));
+            }, (res, error) => mapFailure(profile, label, res.status, parseUpstreamError(error), res.headers.get('retry-after'), mode === 'schema', now()));
             // Errors during generation can arrive as HTTP 200 with the error in the body.
             const reply = replyOf(body);
-            const inBody = body && typeof body === 'object' && 'error' in body ? parseUpstreamError(body) : parseUpstreamError({ error: reply.choiceError });
-            if ((body && typeof body === 'object' && 'error' in body) || reply.choiceError) {
+            const bodyError = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
+            const embeddedError = bodyError ?? reply.choiceError;
+            if (embeddedError) {
+              const inBody = parseUpstreamError({ error: embeddedError });
               const code = inBody.code ?? 502;
-              throw mapFailure(profile, code, inBody, null, false).diagnose('http_status', code);
+              throw mapFailure(profile, label, code, inBody, null, false, now()).diagnose('http_status', code);
             }
             const text = reply.content;
             const output = reply.finish === 'stop' && text !== undefined && text.length > 0 && text.length <= MAX_REPLY_CHARS

@@ -1,25 +1,16 @@
-import { LlmProviderId, type KeyedProviderId, type LlmCompletion } from '@trailmap/shared';
+import { LlmProviderId, type LlmCompletion } from '@trailmap/shared';
 import type { CompanionContext } from '../handle';
-import { ANTHROPIC_KEY_ACCOUNT, anthropicProvider } from './anthropic';
-import { resolveChatGptDefault } from './chatgpt-default';
+import { anthropicProvider } from './anthropic';
 import { ollamaProvider } from './ollama';
 import { openAiProvider } from './openai';
 import { geminiProvider, openCodeProvider, openRouterProvider } from './openai-compatible';
-import { resolveGeminiDefault } from './gemini-default';
-import { LlmFailure, type LlmProvider } from './provider';
+import { keyAccount, LlmFailure } from './provider';
 
-/** Each key lives in its own secret-store account. Anthropic keeps its original account name (no migration). */
-export function keyAccount(provider: KeyedProviderId): string {
-  return provider === 'anthropic' ? ANTHROPIC_KEY_ACCOUNT : `${provider}.api-key`;
-}
+export { keyAccount };
 
 const providers = {
   chatgpt: openAiProvider, anthropic: anthropicProvider, ollama: ollamaProvider,
   openrouter: openRouterProvider, gemini: geminiProvider, opencode: openCodeProvider,
-};
-
-const defaultResolvers: Partial<Record<LlmProviderId, typeof resolveChatGptDefault>> = {
-  chatgpt: resolveChatGptDefault, gemini: resolveGeminiDefault,
 };
 
 export async function complete(ctx: CompanionContext, request: LlmCompletion) {
@@ -39,13 +30,14 @@ export async function complete(ctx: CompanionContext, request: LlmCompletion) {
 export async function modelCatalog(ctx: CompanionContext) {
   const catalogs = await Promise.all(LlmProviderId.options.map(async (provider) => {
     try {
-      const models = await providers[provider](ctx).models();
-      const resolve = defaultResolvers[provider];
-      const extraction = resolve?.(models, 'extraction');
-      const notes = resolve?.(models, 'notes');
-      const status = extraction && notes
-        ? { provider, defaultModels: { extraction: extraction.slug, notes: notes.slug } }
-        : { provider };
+      const impl = providers[provider](ctx);
+      const models = await impl.models();
+      const extraction = impl.resolveDefault?.(models, 'extraction')?.slug;
+      const notes = impl.resolveDefault?.(models, 'notes')?.slug;
+      const defaultModels = extraction || notes
+        ? { ...(extraction ? { extraction } : {}), ...(notes ? { notes } : {}) }
+        : undefined;
+      const status = defaultModels ? { provider, defaultModels } : { provider };
       return { status, models: models.map((model) => ({ ...model, provider })) };
     } catch (error) {
       return { status: { provider, error: error instanceof LlmFailure ? error.code : 'internal' as const }, models: [] };
