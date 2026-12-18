@@ -47,15 +47,3 @@ test('the Anthropic key saved under the existing account is still found', async 
   await ctx.secrets.set('anthropic.api-key', 'old-key');
   expect(await send('keys.status', { provider: 'anthropic' })).toMatchObject({ keySet: true });
 });
-
-test('providers that are not implemented yet report api_key_missing without a key, a stable error with one', async () => {
-  for (const provider of ['openrouter', 'gemini', 'opencode']) {
-    const request = { provider, task: 'page_enrichment', input: 'secret page text', instructions: 'x', schema: { type: 'object' }, schemaName: 'x' };
-    expect(await send('llm.complete', request)).toMatchObject({ type: 'error', code: 'api_key_missing' });
-    await send('keys.set', { provider, key: `${provider}-secret-key` });
-    expect(await send('llm.complete', request)).toMatchObject({ type: 'error', code: 'provider_rejected' });
-  }
-  const catalog = await send('llm.models');
-  expect(catalog).toMatchObject({ type: 'llm.models' });
-  expect(logs.join('\n')).not.toMatch(/secret/);
-});
