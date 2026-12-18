@@ -193,6 +193,7 @@ test('lists displayable models from every connected provider and retains ChatGPT
     providers: [
       { provider: 'chatgpt', defaultModels: { extraction: 'visible', notes: 'visible' } },
       { provider: 'anthropic' }, { provider: 'ollama' },
+      { provider: 'openrouter', error: 'api_key_missing' }, { provider: 'gemini', error: 'api_key_missing' }, { provider: 'opencode', error: 'api_key_missing' },
     ],
   });
   expect(await complete({ model: undefined })).toMatchObject({ type: 'llm.complete', output: { summary: 'A Page' } });

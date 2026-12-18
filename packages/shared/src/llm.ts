@@ -22,9 +22,15 @@ export type LlmErrorCode = z.infer<typeof LlmErrorCode>;
 export const LlmOutput = z.json();
 export type LlmOutput = z.infer<typeof LlmOutput>;
 
-export const LlmProviderId = z.enum(['chatgpt', 'anthropic', 'ollama']);
+export const LlmProviderId = z.enum(['chatgpt', 'anthropic', 'ollama', 'openrouter', 'gemini', 'opencode']);
 export type LlmProviderId = z.infer<typeof LlmProviderId>;
-export const LLM_PROVIDER_NAMES: Record<LlmProviderId, string> = { chatgpt: 'ChatGPT plan', anthropic: 'Anthropic', ollama: 'Ollama' };
+export const LLM_PROVIDER_NAMES: Record<LlmProviderId, string> = {
+  chatgpt: 'ChatGPT plan', anthropic: 'Anthropic', ollama: 'Ollama', openrouter: 'OpenRouter', gemini: 'Gemini API', opencode: 'OpenCode',
+};
+
+/** Providers that need an API key saved in the companion's secret store. */
+export const KeyedProviderId = z.enum(['anthropic', 'openrouter', 'gemini', 'opencode']);
+export type KeyedProviderId = z.infer<typeof KeyedProviderId>;
 
 export type LlmTaskGroup = 'extraction' | 'notes';
 export function llmTaskGroup(task: string): LlmTaskGroup {

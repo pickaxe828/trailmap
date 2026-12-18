@@ -352,7 +352,7 @@ Keep it as a fallback only, in case OpenAI ever accepts custom schemes and loopb
 | Message | What it does |
 |---|---|
 | `auth.signIn` / `auth.status` / `auth.signOut` | Open an authorize URL, read the account status, or end the session (§7.1). The companion pushes `auth.completed` when sign-in succeeds. Tokens stay in the companion. |
-| `keys.set` / `keys.status` | Saves the Anthropic API key to the companion's secret store and reports whether a key is saved. The extension does not persist the key; the companion never returns it. |
+| `keys.set` / `keys.status` / `keys.delete` | Saves, reports on or removes the API key of a key-based provider (`anthropic`, `openrouter`, `gemini`, `opencode`) in the companion's secret store, one account each (Anthropic keeps `anthropic.api-key`). Replies carry only `keySet`; the extension does not persist the key and the companion never returns, logs or echoes it. `companion.hello` advertises `keyedProviders: true` when the companion knows these providers. |
 | `llm.models` | Lists displayable `{ provider, slug, displayName }` models from all connected providers. Reports provider status separately so an unavailable provider doesn't hide the other catalogs. |
 | `llm.complete` | Takes `{ provider?, task, model?, instructions, input, schema, schemaName }`. The prompt and input are strings; pass a JSON Schema 2020-12 object (e.g. from Zod). Returns `{ output }` only after validation, or a typed error. |
 | `vault.write` | Writes a Markdown file, only inside the chosen Obsidian folder. |

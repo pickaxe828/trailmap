@@ -1,6 +1,6 @@
 import { ChatGptAuthError, getChatGptAuth } from './auth/auth';
 import type { SecretStore } from './secrets';
-import { ANTHROPIC_KEY_ACCOUNT } from './llm/anthropic';
+import { keyAccount } from './llm/providers';
 import { LlmFailure } from './llm/provider';
 import { complete, modelCatalog } from './llm/providers';
 import { VaultError, type Vault } from './vault';
@@ -37,7 +37,7 @@ export type Handlers = {
 /** One entry per verb in `CompanionRequest`: adding a verb to the schema fails typecheck until it has a handler. */
 export const defaultHandlers: Handlers = {
   'companion.hello': (request, ctx) => ({
-    type: 'companion.hello', id: request.id, version: COMPANION_VERSION, modelProviders: true,
+    type: 'companion.hello', id: request.id, version: COMPANION_VERSION, modelProviders: true, keyedProviders: true,
     ...(ctx.authorizeDispatch ? { modelAudit: true } : {}),
   }),
   'auth.signIn': async ({ id }, ctx) => ({ type: 'auth.signIn', id, url: await getChatGptAuth(ctx).signIn() }),
@@ -45,11 +45,15 @@ export const defaultHandlers: Handlers = {
   'auth.signOut': async ({ id }, ctx) => ({
     type: 'auth.signOut', id, revocationConfirmed: await getChatGptAuth(ctx).signOut(),
   }),
-  'keys.set': async ({ id, type, key }, ctx) => {
-    await ctx.secrets.set(ANTHROPIC_KEY_ACCOUNT, key);
+  'keys.set': async ({ id, type, provider, key }, ctx) => {
+    await ctx.secrets.set(keyAccount(provider), key);
     return { type, id, keySet: true };
   },
-  'keys.status': async ({ id, type }, ctx) => ({ type, id, keySet: !!await ctx.secrets.get(ANTHROPIC_KEY_ACCOUNT) }),
+  'keys.status': async ({ id, type, provider }, ctx) => ({ type, id, keySet: !!await ctx.secrets.get(keyAccount(provider)) }),
+  'keys.delete': async ({ id, type, provider }, ctx) => {
+    await ctx.secrets.delete(keyAccount(provider));
+    return { type, id, keySet: false };
+  },
   'llm.complete': async ({ id, type, ...request }, ctx) => ({ type, id, output: await complete(ctx, request) }),
   'llm.models': async ({ id, type }, ctx) => ({ type, id, ...await modelCatalog(ctx) }),
   'llm.dispatchAck': ({ id, type, dispatchId, allow }, ctx) => {
