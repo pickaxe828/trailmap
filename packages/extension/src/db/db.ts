@@ -292,6 +292,7 @@ export function openTrailmapDb(name: string = DB_NAME): TrailmapDb {
   db.version(17).stores({ notes: null }).upgrade((tx) => unifyMyNotes(db, tx, Date.now()));
   db.version(18).stores({ organisingPreferences: 'id, kind', learningPreferenceState: 'id', relabelSuggestions: 'expeditionId, endedAt',
     corrections: 'id, at, *targetIds, kind' });
+  db.version(19).stores({ jobs: 'id, status, [status+priority+createdAt], [kind+lastAttemptAt]' });
   // History replay and any other Visit writer use the same persistence boundary.
   db.visits.hook('creating', (_id, visit) => { visit.url = canonicalizeUrl(visit.url); });
   db.visits.hook('updating', (changes) => {

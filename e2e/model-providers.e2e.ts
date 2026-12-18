@@ -221,6 +221,9 @@ test('Page enrichment succeeds through Gemini API and records the provider in Se
   });
 
   await settings.bringToFront();
+  await settings.getByRole('tab', { name: 'Diagnostics' }).click();
+  await expect(settings.getByRole('region', { name: 'Model jobs' }).getByRole('region', { name: 'Page summary' })
+    .getByText('Last provider: Gemini API')).toBeVisible();
   await settings.getByRole('tab', { name: 'Sent-to-model log' }).click();
   const trigger = settings.getByRole('button', { name: /Gemini API · Page summary · Succeeded/ });
   await expect(trigger).toBeVisible();
