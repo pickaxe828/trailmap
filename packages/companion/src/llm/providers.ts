@@ -1,12 +1,32 @@
-import { LlmProviderId, type LlmCompletion } from '@trailmap/shared';
+import { LLM_PROVIDER_NAMES, LlmProviderId, type KeyedProviderId, type LlmCompletion } from '@trailmap/shared';
 import type { CompanionContext } from '../handle';
-import { anthropicProvider } from './anthropic';
+import { ANTHROPIC_KEY_ACCOUNT, anthropicProvider } from './anthropic';
 import { resolveChatGptDefault } from './chatgpt-default';
 import { ollamaProvider } from './ollama';
 import { openAiProvider } from './openai';
-import { LlmFailure } from './provider';
+import { LlmFailure, type LlmProvider } from './provider';
 
-const providers = { chatgpt: openAiProvider, anthropic: anthropicProvider, ollama: ollamaProvider };
+/** Each key lives in its own secret-store account. Anthropic keeps its original account name (no migration). */
+export function keyAccount(provider: KeyedProviderId): string {
+  return provider === 'anthropic' ? ANTHROPIC_KEY_ACCOUNT : `${provider}.api-key`;
+}
+
+/** Placeholder until the shared OpenAI-compatible implementation lands: key check only, then a stable error. */
+function notImplementedProvider(provider: 'openrouter' | 'gemini' | 'opencode') {
+  return (ctx: CompanionContext): LlmProvider => {
+    const label = LLM_PROVIDER_NAMES[provider];
+    async function requireKey(): Promise<never> {
+      if (!await ctx.secrets.get(keyAccount(provider))) throw new LlmFailure('api_key_missing', `Save a ${label} API key in Trailmap Settings.`);
+      throw new LlmFailure('provider_rejected', `${label} is not available in this companion version yet.`);
+    }
+    return { complete: requireKey, models: requireKey };
+  };
+}
+
+const providers = {
+  chatgpt: openAiProvider, anthropic: anthropicProvider, ollama: ollamaProvider,
+  openrouter: notImplementedProvider('openrouter'), gemini: notImplementedProvider('gemini'), opencode: notImplementedProvider('opencode'),
+};
 
 export async function complete(ctx: CompanionContext, request: LlmCompletion) {
   const provider = request.provider ?? 'chatgpt';
