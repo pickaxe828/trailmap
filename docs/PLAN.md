@@ -375,6 +375,9 @@ Assumed volume: about 50 enriched pages a day (about 3k tokens in and 500 out ea
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 / $0.50 | **≈ $1–2** | Fine for per-page extraction |
 | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | $2 / $10 | ≈ $25 | Better concept merging and notes |
 | Claude Opus 5.5 (`claude-opus-5-5`) | $4 / $20 | ≈ $50 | Best synthesis |
+| **OpenRouter** (your API key) | Varies by model (some `:free` models with daily caps) | ≈ $1–2 on light models | One key for many models. Requests send `data_collection: "deny"` (not zero data retention). No default model; pick one in Settings |
+| **Gemini API** (Google AI Studio key) | Flash-Lite $0.30 / $2.50 (`gemini-3.5-flash-lite`); Helium $1.50 / $7.50 (`gemini-helium`) | ≈ $4–5 (Flash-Lite) / ≈ $17 (Helium) | Defaults to newest Flash-Lite (extraction) and `gemini-helium` (notes). Use a key on a billing-enabled project; free-tier prompts may be used by Google and read by human reviewers |
+| **OpenCode** (Zen, your API key) | Varies by open model (pay-as-you-go) | Depends on chosen model | Paid Chat Completions models only (free models are unavailable outside OpenCode). No default model; pick one in Settings |
 | Ollama with a local 7–8B model | $0 | $0 | Fully private. Weaker at merging and at following the JSON schema |
 | Chrome on-device model | $0 | $0 | Fully private. Small context; depends on hardware |
 
