@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmModel, llmTaskGroup, type LlmOutput } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmModel, llmTaskGroup } from '@trailmap/shared';
 import type { CompanionContext } from '../handle';
 import { CATALOG_DEADLINE_MS, INFERENCE_DEADLINE_MS, JSON_HEADERS, rateLimited, requestJson, runDispatch } from './http';
 import { invalidOutput, LlmFailure, outputValidator, type LlmProvider } from './provider';
+import { decoderSchema } from './decoder-schema';
 
 export const ANTHROPIC_KEY_ACCOUNT = 'anthropic.api-key';
 const label = LLM_PROVIDER_NAMES.anthropic;
@@ -22,27 +23,6 @@ function httpError(res: Response, body: unknown) {
   if (res.status === 429) return rateLimited(label, res);
   if (res.status >= 500) return new LlmFailure('usage_unavailable', 'Anthropic is temporarily unavailable.');
   return new LlmFailure('provider_rejected', 'Anthropic rejected the model request.');
-}
-
-/** Relax unsupported bounds for constrained decoding; always validate against the original schema. */
-function decoderSchema(node: LlmOutput): LlmOutput {
-  if (!node || typeof node !== 'object' || Array.isArray(node)) return node;
-  const { $schema: _dialect, minLength: _minLength, maxLength: _maxLength, minItems, maxItems: _maxItems,
-    minimum: _minimum, maximum: _maximum, exclusiveMinimum: _exclusiveMinimum, exclusiveMaximum: _exclusiveMaximum,
-    multipleOf: _multipleOf, ...schema } = node;
-  if (minItems === 0 || minItems === 1) schema.minItems = minItems;
-  for (const key of ['properties', '$defs']) {
-    const children = schema[key];
-    if (children && typeof children === 'object' && !Array.isArray(children)) {
-      schema[key] = Object.fromEntries(Object.entries(children).map(([name, child]) => [name, decoderSchema(child)]));
-    }
-  }
-  for (const key of ['anyOf', 'allOf', 'prefixItems']) {
-    const children = schema[key];
-    if (Array.isArray(children)) schema[key] = children.map(decoderSchema);
-  }
-  if (schema.items !== undefined) schema.items = decoderSchema(schema.items);
-  return schema;
 }
 
 export function anthropicProvider(ctx: CompanionContext): LlmProvider {
