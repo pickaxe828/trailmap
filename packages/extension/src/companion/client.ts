@@ -11,6 +11,7 @@ import {
   CompanionEvent,
   CompanionResponse,
   ErrorDetails,
+  KeyedProviderId,
   LLM_REQUEST_TIMEOUT_MS,
   VAULT_PICKER_TIMEOUT_MS,
   type CompanionRequest,
@@ -58,6 +59,8 @@ export const BACKOFF_START_MS = 1_000;
 export const BACKOFF_MAX_MS = 30_000;
 
 const HOST_MISSING = [/not found/i, /forbidden/i];
+/** Keyed providers added alongside the `keyedProviders` capability flag (all keyed providers except legacy Anthropic). */
+const NEW_KEYED_PROVIDERS: ReadonlySet<unknown> = new Set(KeyedProviderId.options.filter((provider) => provider !== 'anthropic'));
 
 const defaultScheduler: Scheduler = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -155,8 +158,11 @@ export class CompanionClient {
     if (type === 'llm.complete' && 'auditId' in payload && !this.supportsModelAudit) {
       throw new CompanionRequestError('not_connected', 'Update the companion before requesting AI notes.');
     }
-    if (type === 'llm.complete' && 'provider' in payload && payload.provider && payload.provider !== 'chatgpt' && !this.modelProviders) {
-      throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
+    if (type === 'llm.complete' && 'provider' in payload && payload.provider) {
+      if ((payload.provider !== 'chatgpt' && !this.modelProviders)
+        || (NEW_KEYED_PROVIDERS.has(payload.provider) && !this.keyedProviders)) {
+        throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
+      }
     }
     const response = await this.send({ type, ...payload } as Omit<CompanionRequest, 'id'>);
     return response as ResponseFor<T>;
