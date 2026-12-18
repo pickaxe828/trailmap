@@ -26,7 +26,7 @@ export function AiNotesStatus() {
   }
   if (hold.reason === 'not_eligible') {
     return <Banner status="warning" title="ChatGPT account not eligible"
-      description="This account or workspace can’t use ChatGPT plan usage. Try an Anthropic API key or a local Ollama model instead. Browsing is still recorded."
+      description="This account or workspace can’t use ChatGPT plan usage. Try an Anthropic API key, another API-key provider or a local Ollama model instead. Browsing is still recorded."
       endContent={<Button label="Choose another provider" variant="secondary" size="sm" href="/settings.html#model-providers"
         target="_blank" rel="noopener noreferrer" />} />;
   }

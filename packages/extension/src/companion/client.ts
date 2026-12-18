@@ -35,7 +35,7 @@ export interface Scheduler {
 
 export type CompanionStatus =
   | { state: 'connecting' }
-  | { state: 'connected'; version: string }
+  | { state: 'connected'; version: string; keyedProviders?: true }
   /** The browser could not find (or is not allowed to use) the host manifest: `trailmap-companion install` was not run. */
   | { state: 'not-installed' }
   | { state: 'disconnected'; reason?: string };
@@ -85,6 +85,7 @@ export class CompanionClient {
   private _status: CompanionStatus = { state: 'disconnected' };
   private modelAudit = false;
   private modelProviders = false;
+  private keyedProviders = false;
   private readonly statusListeners = new Set<(status: CompanionStatus) => void>();
   private readonly eventListeners = new Set<(event: CompanionEvent) => void>();
 
@@ -200,7 +201,8 @@ export class CompanionClient {
       this.failures = 0;
       this.modelAudit = result.modelAudit === true;
       this.modelProviders = result.modelProviders === true;
-      this.setStatus({ state: 'connected', version: result.version });
+      this.keyedProviders = result.keyedProviders === true;
+      this.setStatus({ state: 'connected', version: result.version, ...(this.keyedProviders ? { keyedProviders: true as const } : {}) });
       const waiters = this.readyWaiters;
       this.readyWaiters = [];
       for (const w of waiters) w.resolve();

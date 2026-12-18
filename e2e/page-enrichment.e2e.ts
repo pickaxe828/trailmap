@@ -163,7 +163,7 @@ test('an ineligible ChatGPT account is offered other providers until an eligible
   await expect.poll(async () => (await readCapture('visits')).find(({ url }) => url === page.url())?.engagement).toBe('read');
   const banner = panel.getByText('ChatGPT account not eligible');
   await expect(banner).toBeVisible({ timeout: 40_000 });
-  await expect(panel.getByText(/Anthropic API key or.*Ollama/)).toBeVisible();
+  await expect(panel.getByText(/Anthropic API key, .*Ollama/)).toBeVisible();
   await panel.screenshot({ path: process.env.PROOF_DIR
     ? join(process.env.PROOF_DIR, 'not-eligible.png') : info.outputPath('not-eligible.png') });
   const providerTab = context.waitForEvent('page');
