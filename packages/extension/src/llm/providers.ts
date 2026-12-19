@@ -15,9 +15,11 @@ export function keyProvidersFor(supportsKeyed: boolean): readonly KeyedProviderI
  * The companion only knows the new providers once its hello carries `keyedProviders`.
  * Without it Settings keeps the Anthropic key and tells the user to update.
  */
-export function offeredKeyProviders(companion: CompanionStatus): { providers: readonly KeyedProviderId[]; needsUpdate: boolean } {
+export function offeredKeyProviders(companion: CompanionStatus): {
+  providers: readonly KeyedProviderId[]; needsUpdate: boolean; canDeleteKeys: boolean;
+} {
   const supported = companion.state === 'connected' && companion.keyedProviders === true;
-  return { providers: keyProvidersFor(supported), needsUpdate: !supported };
+  return { providers: keyProvidersFor(supported), needsUpdate: !supported, canDeleteKeys: supported };
 }
 
 export const COMPANION_UPDATE_COPY =

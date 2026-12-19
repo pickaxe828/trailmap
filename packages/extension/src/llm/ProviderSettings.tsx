@@ -30,7 +30,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   const [catalog, setCatalog] = useState<Catalog>();
   const [keyInputs, setKeyInputs] = useState<Partial<Record<KeyedProviderId, string>>>({});
   const [keySets, setKeySets] = useState<Partial<Record<KeyedProviderId, boolean>>>({});
-  const { providers: keyProviders, needsUpdate } = offeredKeyProviders(companion);
+  const { providers: keyProviders, needsUpdate, canDeleteKeys } = offeredKeyProviders(companion);
   const [routes, setRoutes] = useState<ModelRoutes>();
   const [version, refresh] = useState(0);
   const [error, setError] = useState<string>();
@@ -93,6 +93,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   }
 
   async function removeKey(provider: KeyedProviderId) {
+    if (!canDeleteKeys) return;
     setError(undefined);
     try {
       await requestCompanion('keys.delete', { provider });
@@ -172,7 +173,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
               <HStack gap={2} wrap="wrap">
                 <Button label={`Save ${providerShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
                   isDisabled={!(keyInputs[provider] ?? '').trim()} />
-                {keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
+                {canDeleteKeys && keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
                   clickAction={() => removeKey(provider)} />}
               </HStack>
             </VStack>

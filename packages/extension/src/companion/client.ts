@@ -164,6 +164,12 @@ export class CompanionClient {
         throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
       }
     }
+    if (type === 'keys.delete' && !this.keyedProviders) {
+      throw new CompanionRequestError('not_connected', 'Update the companion before removing saved API keys.');
+    }
+    if ((type === 'keys.set' || type === 'keys.status') && 'provider' in payload && NEW_KEYED_PROVIDERS.has(payload.provider) && !this.keyedProviders) {
+      throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
+    }
     const response = await this.send({ type, ...payload } as Omit<CompanionRequest, 'id'>);
     return response as ResponseFor<T>;
   }

@@ -9,10 +9,12 @@ const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | str
   models: Array<{ provider: LlmProviderId; slug: string; displayName: string }> = []) =>
   ({ type: 'llm.models' as const, id: 'x', models, providers } as Parameters<typeof providerStatusText>[0]);
 
-test('a companion without the keyedProviders flag is told to update and is offered only Anthropic', () => {
-  expect(offeredKeyProviders({ state: 'connected', version: '1' })).toEqual({ providers: ['anthropic'], needsUpdate: true });
+test('a companion without the keyedProviders flag is told to update, is offered only Anthropic, and cannot delete keys', () => {
+  expect(offeredKeyProviders({ state: 'connected', version: '1' })).toEqual({
+    providers: ['anthropic'], needsUpdate: true, canDeleteKeys: false,
+  });
   expect(offeredKeyProviders({ state: 'connected', version: '1', keyedProviders: true })).toEqual({
-    providers: ['anthropic', 'openrouter', 'gemini', 'opencode'], needsUpdate: false,
+    providers: ['anthropic', 'openrouter', 'gemini', 'opencode'], needsUpdate: false, canDeleteKeys: true,
   });
 });
 
