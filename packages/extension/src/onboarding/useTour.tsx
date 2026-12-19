@@ -6,7 +6,7 @@ import { TourActionsContext, TourTooltip, type TourStepData } from './TourToolti
 import { tourSteps, tourTarget } from './tours';
 
 /**
- * Joyride paints its backdrop and spotlight with inline styles (see the AGENTS.md Renderer exception), so its numbers
+ * Joyride paints its backdrop and spotlight with inline styles (see the Renderer exceptions in docs/areas/ui.md), so its numbers
  * live here. Every colour is an Astryx token.
  */
 const TOUR_Z_INDEX = 1000;
