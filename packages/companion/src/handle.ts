@@ -1,8 +1,7 @@
 import { ChatGptAuthError, getChatGptAuth } from './auth/auth';
 import type { SecretStore } from './secrets';
-import { keyAccount } from './llm/providers';
-import { LlmFailure } from './llm/provider';
-import { complete, modelCatalog } from './llm/providers';
+import { keyAccount, LlmFailure } from './llm/provider';
+import { complete, invalidateProviderCache, modelCatalog } from './llm/providers';
 import { VaultError, type Vault } from './vault';
 import { CompanionRequest, type CompanionEvent, type CompanionRequestType, type CompanionResponse, type ErrorCode, type ModelAttemptResult, type ModelDispatch } from '@trailmap/shared';
 import { ZodError } from 'zod';
@@ -48,11 +47,13 @@ export const defaultHandlers: Handlers = {
   }),
   'keys.set': async ({ id, type, provider, key }, ctx) => {
     await ctx.secrets.set(keyAccount(provider), key);
+    invalidateProviderCache(ctx, provider);
     return { type, id, keySet: true };
   },
   'keys.status': async ({ id, type, provider }, ctx) => ({ type, id, keySet: !!await ctx.secrets.get(keyAccount(provider)) }),
   'keys.delete': async ({ id, type, provider }, ctx) => {
     await ctx.secrets.delete(keyAccount(provider));
+    invalidateProviderCache(ctx, provider);
     return { type, id, keySet: false };
   },
   'llm.complete': async ({ id, type, ...request }, ctx) => ({ type, id, output: await complete(ctx, request) }),

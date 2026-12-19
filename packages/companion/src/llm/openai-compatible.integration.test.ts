@@ -363,3 +363,32 @@ test('a slow first attempt does not eat the repair attempt deadline', async () =
     expect(inferences(seen)).toHaveLength(2);
   });
 });
+
+test('Gemini caches the resolved catalog per key across completions and invalidates on key changes', async () => {
+  await saveKey('gemini');
+  let models = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  await withApi('gemini', (entry) => entry.method === 'GET' ? Response.json({ data: models.map((id) => ({ id })) }) : chat(validText), async (seen) => {
+    const gets = () => seen.filter((entry) => entry.method === 'GET');
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'llm.complete' });
+    expect(await completion('gemini', { model: undefined, task: 'field_notes' })).toMatchObject({ type: 'llm.complete' });
+    expect(gets()).toHaveLength(1);
+    expect(inferences(seen).map((entry) => entry.body.model)).toEqual(['gemini-3.5-flash-lite', 'gemini-helium']);
+
+    // Saving a key invalidates the cached default so the next completion refetches.
+    models = ['gemini-3.8-flash'];
+    await send('keys.set', { provider: 'gemini', key: keyOf('gemini') });
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'llm.complete' });
+    expect(gets()).toHaveLength(2);
+    expect(inferences(seen).at(-1)!.body.model).toBe('gemini-3.8-flash');
+
+    // Removing and re-saving a key also invalidates, and llm.models warms the cache for complete().
+    models = ['gemini-3.5-flash-lite'];
+    await send('keys.delete', { provider: 'gemini' });
+    await saveKey('gemini');
+    await catalogOf();
+    expect(gets()).toHaveLength(3);
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'llm.complete' });
+    expect(gets()).toHaveLength(3);
+    expect(inferences(seen).at(-1)!.body.model).toBe('gemini-3.5-flash-lite');
+  });
+});

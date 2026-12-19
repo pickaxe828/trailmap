@@ -1,4 +1,5 @@
-import { LLM_PROVIDER_NAMES, llmTaskGroup, type LlmModel, type LlmCompletion } from '@trailmap/shared';
+import { createHash } from 'node:crypto';
+import { LLM_PROVIDER_NAMES, llmTaskGroup, type KeyedProviderId, type LlmModel, type LlmCompletion } from '@trailmap/shared';
 import type { CompanionContext } from '../handle';
 import { decoderSchema } from './decoder-schema';
 import { CATALOG_DEADLINE_MS, INFERENCE_DEADLINE_MS, JSON_HEADERS, requestJson, retryAfterMs, runDispatch } from './http';
@@ -32,6 +33,40 @@ function replyOf(body: unknown) {
   };
 }
 
+interface CachedCatalog {
+  base: string;
+  keyHash: string;
+  models: readonly LlmModel[];
+}
+
+interface ProviderCacheState {
+  entries: Map<CompatibleProfile['id'], CachedCatalog>;
+  versions: Map<CompatibleProfile['id'], number>;
+}
+
+const cacheByContext = new WeakMap<CompanionContext, ProviderCacheState>();
+
+function cacheState(ctx: CompanionContext): ProviderCacheState {
+  let state = cacheByContext.get(ctx);
+  if (!state) {
+    state = { entries: new Map(), versions: new Map() };
+    cacheByContext.set(ctx, state);
+  }
+  return state;
+}
+
+function hashKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+export function invalidateCompatibleCache(ctx: CompanionContext, provider: KeyedProviderId) {
+  if (provider === 'anthropic') return;
+  const state = cacheByContext.get(ctx);
+  if (!state) return;
+  state.entries.delete(provider);
+  state.versions.set(provider, (state.versions.get(provider) ?? 0) + 1);
+}
+
 export function openAiCompatibleProvider(profile: CompatibleProfile) {
   return (ctx: CompanionContext): LlmProvider => {
     const label = LLM_PROVIDER_NAMES[profile.id];
@@ -54,6 +89,8 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
     }
 
     async function catalog(key: string): Promise<LlmModel[]> {
+      const state = cacheState(ctx);
+      const version = state.versions.get(profile.id) ?? 0;
       const signal = AbortSignal.timeout(CATALOG_DEADLINE_MS);
       for (const [index, path] of profile.catalogPaths.entries()) {
         const last = index === profile.catalogPaths.length - 1;
@@ -68,12 +105,22 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
             // Guard against a misbehaving upstream echoing the API key back in a model id or label.
             if (!model.slug.includes(key) && !model.displayName.includes(key)) unique.set(model.slug, model);
           }
-          return [...unique.values()];
+          const models = [...unique.values()];
+          if ((state.versions.get(profile.id) ?? 0) === version) {
+            state.entries.set(profile.id, { base, keyHash: hashKey(key), models });
+          }
+          return models;
         } catch (error) {
           if (last || !(error instanceof LlmFailure) || error.code !== 'model_not_found') throw error;
         }
       }
       return [];
+    }
+
+    async function cachedCatalog(key: string): Promise<readonly LlmModel[]> {
+      const hit = cacheState(ctx).entries.get(profile.id);
+      if (hit && hit.base === base && hit.keyHash === hashKey(key)) return hit.models;
+      return catalog(key);
     }
 
     return {
@@ -83,7 +130,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
         const key = await apiKey();
         const validate = outputValidator(request.schema);
         const model = request.model ?? (profile.resolveDefault
-          ? profile.resolveDefault(await catalog(key), llmTaskGroup(request.task))?.slug : undefined);
+          ? profile.resolveDefault(await cachedCatalog(key), llmTaskGroup(request.task))?.slug : undefined);
         if (!model) throw new LlmFailure('model_not_found', `Choose a model in Settings for ${label}.`);
         const deadlineMs = ctx.inferenceDeadlineMs ?? INFERENCE_DEADLINE_MS;
         const input = [{ role: 'user' as const, content: request.input }];
