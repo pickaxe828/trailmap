@@ -25,6 +25,8 @@ export interface CompatibleProfile {
   extraBody?: Record<string, unknown>;
   /** Plain-instruction mode asks for `json_object` only where the provider is known to take it. */
   jsonObjectMode: boolean;
+  /** When true, consult the cached catalog before inference to send models with `structuredOutput: false` straight to plain mode. */
+  catalogStructuredOutput?: boolean;
   /** Statuses (besides 400) that can mean "the response_format was refused". */
   schemaRejectionStatuses: number[];
   mapError?(context: ErrorContext): LlmFailure | undefined;
@@ -33,8 +35,8 @@ export interface CompatibleProfile {
 const Entry = z.looseObject({ id: z.string() });
 const text = (value: unknown) => typeof value === 'string' ? value : undefined;
 const list = (value: unknown) => Array.isArray(value) ? value : [];
-const model = (slug: string, displayName?: string) => {
-  const parsed = LlmModel.safeParse({ slug, displayName: displayName || slug });
+const model = (slug: string, displayName?: string, structuredOutput?: boolean) => {
+  const parsed = LlmModel.safeParse({ slug, displayName: displayName || slug, ...(structuredOutput === false ? { structuredOutput: false } : {}) });
   return parsed.success ? [parsed.data] : [];
 };
 
@@ -125,9 +127,12 @@ const opencode: CompatibleProfile = {
     if (!slug || fields.type !== 'chat' || !fields.api?.['chat-completions']) return [];
     if (!list(fields.modalities?.output).includes('text')) return [];
     const price = fields.cost?.text?.input?.price;
-    return typeof price === 'number' && price > 0 ? model(slug, text(fields.name)) : [];
+    if (typeof price !== 'number' || price <= 0) return [];
+    const structuredOutput = fields.capabilities?.structured_output === true ? undefined : false;
+    return model(slug, text(fields.name), structuredOutput);
   }),
   jsonObjectMode: false,
+  catalogStructuredOutput: true,
   schemaRejectionStatuses: [],
   mapError({ status, error }) {
     if (status === 403) {

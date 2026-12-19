@@ -170,11 +170,18 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
             return infer(`${instructions}\nThe previous answer did not match the schema. Return a corrected JSON object.`, mode);
           }
         };
+        const plainInstructions = `${request.instructions}\n\nReturn only JSON matching this schema:\n${JSON.stringify(plainSchema)}`;
+        if (profile.catalogStructuredOutput) {
+          const catalogModels = await cachedCatalog(key).catch(() => undefined);
+          if (catalogModels?.find((entry) => entry.slug === model)?.structuredOutput === false) {
+            return withRepair(plainInstructions, 'plain');
+          }
+        }
         try {
           return await withRepair(request.instructions, 'schema');
         } catch (error) {
           if (!(error instanceof SchemaRejected)) throw error;
-          return withRepair(`${request.instructions}\n\nReturn only JSON matching this schema:\n${JSON.stringify(plainSchema)}`, 'plain');
+          return withRepair(plainInstructions, 'plain');
         }
       },
     };

@@ -1,4 +1,4 @@
-import { ANTHROPIC_DEFAULT_MODELS, KeyedProviderId, LLM_PROVIDER_NAMES, type LlmProviderId, type LlmTaskGroup } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, KeyedProviderId, LLM_PROVIDER_NAMES, type LlmModel, type LlmProviderId, type LlmTaskGroup } from '@trailmap/shared';
 import type { CompanionStatus, ResponseFor } from '../companion/client';
 
 const ANTHROPIC_ONLY: readonly KeyedProviderId[] = ['anthropic'];
@@ -102,4 +102,8 @@ export function providerShortName(provider: LlmProviderId): string {
 
 export function keyProviderLabel(provider: KeyedProviderId): string {
   return `${providerShortName(provider)} API key`;
+}
+
+export function modelOptionLabel(model: Pick<LlmModel, 'displayName' | 'structuredOutput'>): string {
+  return model.structuredOutput === false ? `${model.displayName} (JSON by instructions)` : model.displayName;
 }

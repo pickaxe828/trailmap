@@ -67,19 +67,20 @@ for (const id of IDS) {
     await saveKey(id);
     const audits: ModelDispatch[] = [];
     ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
-    await withApi(id, () => chat(validText), async (seen) => {
+    await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] }) : chat(validText), async (seen) => {
       const reply = await completion(id, { auditId: crypto.randomUUID() });
       expect(reply).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
-      expect(seen).toHaveLength(1);
-      expect(seen[0]).toMatchObject({ method: 'POST', path: id === 'opencode' ? '/inference/openai/v1/chat/completions' : '/v1/chat/completions', auth: `Bearer ${keyOf(id)}` });
-      expect(seen[0]!.body).toMatchObject({
+      const posts = inferences(seen);
+      expect(posts).toHaveLength(1);
+      expect(posts[0]).toMatchObject({ method: 'POST', path: id === 'opencode' ? '/inference/openai/v1/chat/completions' : '/v1/chat/completions', auth: `Bearer ${keyOf(id)}` });
+      expect(posts[0]!.body).toMatchObject({
         model: 'vendor/model-a',
         messages: [{ role: 'system', content: 'Extract takeaways.' }, { role: 'user', content: 'This Page is about CRDTs.' }],
         response_format: { type: 'json_schema', json_schema: { name: 'page_enrichment', strict: true, schema: relaxed } },
       });
-      for (const field of ['temperature', 'top_p', 'max_tokens']) expect(seen[0]!.body).not.toHaveProperty(field);
-      if (id === 'openrouter') expect(seen[0]!.body.provider).toEqual({ data_collection: 'deny', require_parameters: true });
-      else expect(seen[0]!.body).not.toHaveProperty('provider');
+      for (const field of ['temperature', 'top_p', 'max_tokens']) expect(posts[0]!.body).not.toHaveProperty(field);
+      if (id === 'openrouter') expect(posts[0]!.body.provider).toEqual({ data_collection: 'deny', require_parameters: true });
+      else expect(posts[0]!.body).not.toHaveProperty('provider');
     });
     expect(audits).toEqual([{ provider: ({ openrouter: 'OpenRouter', gemini: 'Gemini API', opencode: 'OpenCode' })[id],
       model: 'vendor/model-a', instructions: 'Extract takeaways.', input: [{ role: 'user', content: 'This Page is about CRDTs.' }] }]);
@@ -91,15 +92,15 @@ for (const id of IDS) {
     const audits: ModelDispatch[] = [];
     ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
     let replies = ['{"takeaways":["only one"]}', validText];
-    await withApi(id, () => chat(replies.shift()!), async (seen) => {
+    await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] }) : chat(replies.shift()!), async (seen) => {
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
-      expect(seen).toHaveLength(2);
+      expect(inferences(seen)).toHaveLength(2);
       expect(audits).toHaveLength(2);
       expect(audits[1]!.instructions).toStartWith('Extract takeaways.');
       expect(audits[1]!.instructions).toContain('did not match the schema');
       replies = ['{"takeaways":[]}', 'not json', validText];
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'error', code: 'invalid_output' });
-      expect(seen).toHaveLength(4);
+      expect(inferences(seen)).toHaveLength(4);
     });
   });
 
@@ -116,12 +117,14 @@ for (const id of IDS) {
     await saveKey(id);
     const audits: ModelDispatch[] = [];
     ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
-    await withApi(id, (entry) => entry.body.response_format?.type === 'json_schema'
-      ? Response.json({ error: { code: 400, message: "Unsupported parameter: 'response_format.json_schema'" } }, { status: 400 })
-      : chat(validText), async (seen) => {
+    await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] })
+      : entry.body.response_format?.type === 'json_schema'
+        ? Response.json({ error: { code: 400, message: "Unsupported parameter: 'response_format.json_schema'" } }, { status: 400 })
+        : chat(validText), async (seen) => {
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
-      expect(seen).toHaveLength(2);
-      const plain = seen[1]!.body;
+      const posts = inferences(seen);
+      expect(posts).toHaveLength(2);
+      const plain = posts[1]!.body;
       expect(plain.messages[0].content).toContain('Extract takeaways.');
       expect(plain.messages[0].content).toContain('"takeaways"');
       expect(plain.response_format?.type).not.toBe('json_schema');
@@ -134,7 +137,7 @@ for (const id of IDS) {
     await saveKey(id);
     await withApi(id, () => Response.json({ error: { code: 400, message: 'context too long' } }, { status: 400 }), async (seen) => {
       expect(await completion(id)).toMatchObject({ type: 'error', code: 'provider_rejected' });
-      expect(seen).toHaveLength(1);
+      expect(inferences(seen)).toHaveLength(1);
     });
   });
 
@@ -274,18 +277,59 @@ test('OpenRouter catalog keeps text models with structured outputs and uses the 
   });
 });
 
-test('OpenCode catalog keeps paid chat-completions text models only', async () => {
+test('OpenCode catalog keeps paid chat-completions text models only and marks plain-JSON models', async () => {
   await saveKey('opencode');
   const entry = (id: string, extra: object = {}) => ({ id, name: id.toUpperCase(), type: 'chat', modalities: { output: ['text'] },
     api: { 'chat-completions': { base_url: 'x' } }, cost: { text: { input: { price: 0.5 } } }, ...extra });
   await withApi('opencode', (seen) => seen.method === 'GET' && seen.path === '/inference/v1/models'
     ? Response.json({ data: [
-      entry('paid'), entry('free', { cost: { text: { input: { price: 0 } } } }), entry('responses-only', { api: { responses: {} } }),
+      entry('paid-structured', { capabilities: { structured_output: true } }),
+      entry('paid-plain'),
+      entry('paid-false', { capabilities: { structured_output: false } }),
+      entry('free', { cost: { text: { input: { price: 0 } } } }), entry('responses-only', { api: { responses: {} } }),
       entry('embed', { type: 'embedding' }), entry('image-out', { modalities: { output: ['image'] } }),
     ] })
     : Response.json({ error: { message: 'not found' } }, { status: 404 }), async (seen) => {
-    expect((await catalogOf()).models.filter((m) => m.provider === 'opencode')).toEqual([{ provider: 'opencode', slug: 'paid', displayName: 'PAID' }]);
+    expect((await catalogOf()).models.filter((m) => m.provider === 'opencode')).toEqual([
+      { provider: 'opencode', slug: 'paid-structured', displayName: 'PAID-STRUCTURED' },
+      { provider: 'opencode', slug: 'paid-plain', displayName: 'PAID-PLAIN', structuredOutput: false },
+      { provider: 'opencode', slug: 'paid-false', displayName: 'PAID-FALSE', structuredOutput: false },
+    ]);
     expect(seen[0]).toMatchObject({ method: 'GET', path: '/inference/v1/models', auth: `Bearer ${keyOf('opencode')}` });
+  });
+});
+
+test('OpenCode models without structured_output capability go straight to plain-instruction mode', async () => {
+  await saveKey('opencode');
+  const entry = (id: string, extra: object = {}) => ({ id, name: id.toUpperCase(), type: 'chat', modalities: { output: ['text'] },
+    api: { 'chat-completions': { base_url: 'x' } }, cost: { text: { input: { price: 0.5 } } }, ...extra });
+  const catalogBody = { data: [
+    entry('structured-model', { capabilities: { structured_output: true } }),
+    entry('plain-model'),
+  ] };
+  await withApi('opencode', (seen) => seen.method === 'GET' ? Response.json(catalogBody) : chat(validText), async (seen) => {
+    const gets = () => seen.filter((item) => item.method === 'GET');
+    // Warm cache via llm.models: plain-model goes straight to plain instructions without refetching catalog.
+    await catalogOf();
+    expect(gets()).toHaveLength(1);
+    expect(await completion('opencode', { model: 'plain-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(gets()).toHaveLength(1);
+    expect(inferences(seen)).toHaveLength(1);
+    expect(inferences(seen)[0]!.body).not.toHaveProperty('response_format');
+    expect(inferences(seen)[0]!.body.messages[0].content).toContain('"takeaways"');
+
+    // Structured model still uses json_schema.
+    expect(await completion('opencode', { model: 'structured-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(inferences(seen)[1]!.body.response_format?.type).toBe('json_schema');
+
+    // Cold cache (after key reset): complete() fetches catalog once and still skips json_schema.
+    await saveKey('opencode');
+    expect(await completion('opencode', { model: 'plain-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(await completion('opencode', { model: 'plain-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(gets()).toHaveLength(2);
+    expect(inferences(seen)).toHaveLength(4);
+    expect(inferences(seen)[2]!.body).not.toHaveProperty('response_format');
+    expect(inferences(seen)[3]!.body).not.toHaveProperty('response_format');
   });
 });
 

@@ -12,7 +12,7 @@ import { onCompanionEvent, requestCompanion } from '../companion/relay';
 import { ChatGptConnection } from '../ui/ChatGptConnection';
 import {
   COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, isKeyedProvider, keyProviderLabel,
-  keyProvidersFor, offeredKeyProviders, pickerState, providerShortName, providerStatusText, requiresModelChoice,
+  keyProvidersFor, modelOptionLabel, offeredKeyProviders, pickerState, providerShortName, providerStatusText, requiresModelChoice,
   vanishedModelMessage,
 } from './providers';
 import { onModelRoutesChanged, readModelRoutes, saveModelRoute, type ModelRoutes } from './settings';
@@ -104,7 +104,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
 
   function modelsFor(provider: LlmProviderId) {
     return (catalog?.models ?? []).flatMap((model) => 'provider' in model && model.provider === provider
-      ? [{ value: model.slug, label: model.displayName }] : []);
+      ? [{ value: model.slug, label: modelOptionLabel(model) }] : []);
   }
 
   function taskFields(group: LlmTaskGroup, title: string) {

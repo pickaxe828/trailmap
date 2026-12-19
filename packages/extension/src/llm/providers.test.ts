@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { LLM_PROVIDER_NAMES, type LlmProviderId } from '@trailmap/shared';
 import { modelFailureMessage } from '../jobs/labels';
 import {
-  KEY_PROVIDER_COPY, offeredKeyProviders, pickerState, providerStatusText, SUBSCRIPTION_SIGN_IN_COPY,
+  KEY_PROVIDER_COPY, modelOptionLabel, offeredKeyProviders, pickerState, providerStatusText, SUBSCRIPTION_SIGN_IN_COPY,
 } from './providers';
 
 const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | string; defaultModels?: { extraction?: string; notes?: string } }>,
@@ -62,4 +62,10 @@ test('failure messages name the keyed provider', () => {
   expect(modelFailureMessage('api_key_missing', 'gemini')).toBe('Save a Gemini API key in Settings.');
   expect(modelFailureMessage('invalid_api_key', 'openrouter')).toContain(LLM_PROVIDER_NAMES.openrouter);
   expect(modelFailureMessage('model_not_found', 'opencode')).toContain('OpenCode');
+});
+
+test('models without structured output are marked in picker labels', () => {
+  expect(modelOptionLabel({ displayName: 'MiniMax M3', structuredOutput: false })).toBe('MiniMax M3 (JSON by instructions)');
+  expect(modelOptionLabel({ displayName: 'GLM 5', structuredOutput: true })).toBe('GLM 5');
+  expect(modelOptionLabel({ displayName: 'GLM 5' })).toBe('GLM 5');
 });
