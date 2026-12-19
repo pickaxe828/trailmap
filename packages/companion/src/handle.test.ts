@@ -13,6 +13,7 @@ test('answers companion.hello with its version', async () => {
     id: 'a1',
     version: COMPANION_VERSION,
     modelProviders: true,
+    keyedProviders: true,
   });
 });
 

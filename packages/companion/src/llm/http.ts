@@ -46,11 +46,20 @@ export async function requestJson(
   }
 }
 
+const MAX_RETRY_AFTER_MS = 900_000;
+
+export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
+  if (header === null) return;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return;
+  const whole = Math.min(Math.round(ms), MAX_RETRY_AFTER_MS);
+  return whole > 0 ? whole : undefined;
+}
+
 export function rateLimited(label: string, res: Response) {
-  const header = res.headers.get('retry-after');
-  const seconds = header !== null && /^\d+$/.test(header) ? Number(header) : 0;
-  const retryAfterMs = seconds > 0 ? Math.min(seconds, 900) * 1000 : undefined;
-  return new LlmFailure('provider_rate_limited', `${label} is rate limiting requests. Try again later.`, { retryAfterMs });
+  return new LlmFailure('provider_rate_limited', `${label} is rate limiting requests. Try again later.`, {
+    retryAfterMs: retryAfterMs(res.headers.get('retry-after')),
+  });
 }
 
 export const JSON_HEADERS = { 'content-type': 'application/json' };

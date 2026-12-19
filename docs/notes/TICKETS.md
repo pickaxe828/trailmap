@@ -76,6 +76,16 @@ Note: #59 was widened on 2026-11-27 to "Journal: organise by selection and drag-
 | 64 | #141 | Merging preferences | 63 (#140) |
 | 65 | #144 | Onboarding tours (react-joyride, example content) | 62 (#138); before 63 (#140) |
 
+## API-key model providers (epic #155)
+
+| Ticket | Issue | Title | Blocked by |
+|---|---|---|---|
+| 68 | #156 | Research note: OpenRouter, Gemini API and OpenCode endpoints | — |
+| 69 | #157 | Keyed providers: provider IDs, key verbs and companion capability flag | — |
+| 70 | #158 | Companion: one OpenAI-compatible provider for the three | 68 (#156), 69 (#157) |
+| 71 | #159 | Settings and onboarding: keys and models | 69 (#157) |
+| 72 | #160 | E2E: Page enrichment through an API-key provider | 70 (#158), 71 (#159) |
+
 ## M4 rest (epic #29)
 
 | Ticket | Issue | Title | Blocked by |
