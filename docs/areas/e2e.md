@@ -9,3 +9,4 @@
 - You cannot open the real side panel UI headless; test it by opening `sidepanel.html` as a normal tab.
 - Playwright runs under Node (via `bunx playwright`); only the fixture server runs under Bun. Test files must not use Bun-only APIs.
 - **Wait on state, not time.** Use readiness signals (`readCapture`, `aiModeScreened()`, `seedCapture` waits for stores); no sleeps, private short timeouts, or worker handles held across a restart. Details and how to hunt a flake: `docs/notes/notes-35.md`.
+- **Real MiniLM.** The default suite uses the fake Embedder. `TRAILMAP_REAL_MINILM=1 bun run e2e --grep MiniLM` opts into the real-model smoke test, which downloads the model, skips offline and is disabled in CI.

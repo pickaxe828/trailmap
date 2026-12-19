@@ -22,7 +22,7 @@ The spec is [docs/PLAN.md](docs/PLAN.md). Read §3 (domain model) before writing
 | `bun install` | Install everything (one lockfile, Bun workspaces). |
 | `bun run lint` | The mechanical repo rules (`scripts/lint/`). After adding a Dexie `version(n + 1)`, run `bun run lint --record-db-versions`. |
 | `bun run typecheck` | `tsc --noEmit` in every package, `e2e/` and `scripts/`. |
-| `bun run test` | Runs `bun test` in every package (unit tests; `fake-indexeddb` for the database). |
+| `bun run test` | Runs `bun test` in every package and in `scripts/` (unit tests; `fake-indexeddb` for the database). |
 | `bun run build` | Builds the unpacked extension to `packages/extension/.output/chrome-mv3`. |
 | `bun run build:companion` | Compiles the companion to `packages/companion/dist/trailmap-companion`. |
 | `bun run e2e` | Playwright E2E, headless. **Needs `bun run build` first**: it loads the built extension. |
@@ -33,17 +33,15 @@ Before you finish a ticket run all of: `bun run lint && bun run typecheck && bun
 
 ## Conventions
 
-- **Bun only.** `bun`, `bunx`, `bun test`; dependency versions pinned exactly. `bun run lint` rejects other package managers and version ranges.
+- **Bun only:** `bun`, `bunx`, `bun test`, and `bun add --exact`.
 - **UI:** read [docs/areas/ui.md](docs/areas/ui.md) before writing or changing a page. Astryx components first, Tailwind v4 utilities (mapped to Astryx tokens) for the rest; start new pages with `bun run astryx build "<what the page is for>"`.
-- **No remote requests from extension pages.** The theme's Google Fonts import is stubbed out in `wxt.config.ts`; do not add CDNs, remote fonts or analytics. **Exception:** the offscreen Embedder can fetch MiniLM model assets on a cold cache. Input text stays local. `TRAILMAP_REAL_MINILM=1 bun run e2e --grep MiniLM` opts into the real-model smoke test, which skips offline and is disabled in CI; the default E2E suite uses the fake Embedder.
-- **Domain vocabulary** comes from PLAN.md §3: Visit, Page, Query, Expedition, Thread, Concept, Edge, Highlight, Note; plus field notes, loose ends, living note, Visits page, Expeditions page, Concepts page, My notes, Page summary, companion. Use these words in code, test names and UI copy.
+- **No remote requests from extension pages** (no CDNs, remote fonts or analytics). The one exception is the offscreen Embedder's MiniLM model download on a cold cache; input text stays local.
 - **Native Messaging schemas live in `@trailmap/shared`.** Anything that crosses the extension/companion boundary is a Zod schema there, validated on receipt. The companion has a short fixed command set; never add "fetch a URL" or "read a file" messages.
-- **Database:** `packages/extension/src/db/db.ts`. Add a schema change as `version(n + 1)`, then record it with `bun run lint --record-db-versions`. Unit tests get `fake-indexeddb` from the test preload in `packages/extension/bunfig.toml` and use a unique database name per test.
-- **New derived data joins Forget:** anything stored from a Page, Visit or note is deleted or re-derived when its source is forgotten. See [docs/areas/forget.md](docs/areas/forget.md).
-- **Model inputs go through the privacy source reads** in `packages/extension/src/privacy/`. See [docs/areas/model-sources.md](docs/areas/model-sources.md).
+- **Database:** `packages/extension/src/db/db.ts`. Add a schema change as `version(n + 1)`, then record it with `bun run lint --record-db-versions`. The record also freezes the `src/db/` helpers a block uses, so copy a helper before changing it. Unit tests get `fake-indexeddb` from the test preload in `packages/extension/bunfig.toml` and use a unique database name per test.
 - **Tests:** build test-first (red, then green). Keep tests deterministic: fake the clock, the embedder and the LLM behind interfaces; point the companion at `Bun.serve` mocks; never call real OpenAI or Anthropic endpoints, or download anything, in tests.
 - **Privacy is a feature.** Never log tokens, keys or page text. Never commit secrets, private keys or `.env` files.
 - **Commits:** small Conventional Commits.
+- **Review rules** (vocabulary from `GLOSSARY.md`, Forget coverage, model inputs, boundaries, test quality, scope) are in [CODING_STANDARDS.md](CODING_STANDARDS.md). Follow them while you write; the reviewer checks them.
 
 ## Areas
 

@@ -1,6 +1,6 @@
 # Coding standards
 
-Read at review time, against a diff. `bun run lint` already enforces the mechanical rules (inline style, raw elements, hex and pixel values, stylesheets, remote assets, ghost navigation, exact versions, Bun only, frozen Dexie versions), so skip those. A `lint-allow` comment is in scope: its reason must hold.
+Read at review time, against a diff, and by implementers before they write. `bun run lint` already enforces the mechanical rules in `scripts/lint/rules.ts` (inline style, raw elements, hex and pixel values, stylesheets, ghost navigation, remote asset URLs in page markup, exact versions, Bun only, frozen Dexie versions), so skip those. Lint does not see a `fetch` or other runtime request to a remote host: check those against the no-remote-requests rule in `AGENTS.md`. A `lint-allow` comment works only in the renderer exception files; its reason must hold.
 
 ## Area rules
 
@@ -10,7 +10,7 @@ For every area the diff touches, the rules in its `docs/areas/*.md` apply; the *
 
 1. **Action affordances** (UI diffs). Apply `docs/areas/ui.md` as written: the main call to action of a flow, form, dialog or banner is a `primary` Button; links only move between places; text-styled commands sit only in a bounded toolbar or button group. Check every new or changed control.
 2. **One voice per control.** A control's label is not repeated by the text beside it, and hover, focus and selected states come from the Astryx component, not from added classes. Both were user-reported defects.
-3. **Vocabulary.** Code, test names and UI copy use the terms in `GLOSSARY.md`. A term a glossary entry lists under _Avoid_ is a finding.
+3. **Vocabulary.** Code, test names and UI copy use the terms in `GLOSSARY.md`, which supersedes the older term list in `docs/PLAN.md` §3 (for example, there is no per-page Note: My notes belong to the Expedition). A term a glossary entry lists under _Avoid_ is a finding.
 4. **Forget coverage.** Any new table, field or stored value derived from a Visit, Page or note is registered in `FORGET_RULES` with a test in its feature folder (`docs/areas/forget.md`). Missing coverage is a hard violation.
 5. **Model inputs.** Text sent to a model is read through the privacy source reads and dispatched through the guarded model call (`docs/areas/model-sources.md`). A model call that reads Dexie directly is a hard violation.
 6. **Boundaries.** Messages crossing the companion boundary are Zod schemas in `@trailmap/shared`, validated on receipt; no companion verb fetches a URL or reads a file. Page requests carry a sender policy in `page-messages/routes.ts`. In capture, only `chrome-events.ts` calls `chrome.*`.

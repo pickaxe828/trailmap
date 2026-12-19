@@ -16,7 +16,7 @@ You are an implementer agent on **Trailmap**, a Chromium MV3 extension plus a lo
    - `git switch -C ticket/<NN>-<short-slug> origin/integration`
    - Confirm with `git log -1 origin/integration` that you are at its tip.
    - Never commit to `main` or `integration` directly.
-2. **Read your ticket:** `gh issue view <N> --repo pickaxe828/trailmap`. Then read the PLAN.md sections it points to, `AGENTS.md` at the repo root, and the code it touches.
+2. **Read your ticket:** `gh issue view <N> --repo pickaxe828/trailmap`. Then read the PLAN.md sections it points to, `AGENTS.md` and `CODING_STANDARDS.md` at the repo root, and the code it touches. The reviewer checks your PR against `CODING_STANDARDS.md`.
 3. **Build it test-first.** Use the `tdd` skill: Claude agents call the Skill tool with `tdd`; Codex and other agents read `~/.agents/skills/tdd/SKILL.md` (and its `tests.md`, `mocking.md`). The ticket's **Test seams** section was already agreed with the user, so don't stop to ask them to confirm. Treat the seams as approved and proceed. You may add seams only when the ticket's behaviour can't be verified without them.
 4. **UI work:** before writing or changing any UI, read `docs/areas/ui.md` and load the `astryx` skill (Skill tool, or read `~/.agents/skills/astryx/SKILL.md`). The `astryx` CLI (`bun run astryx <cmd>` from the repo root) answers component and token questions. `bun run lint` checks the mechanical UI rules.
 5. **Anthropic API code:** Claude agents call the Skill tool with `claude-api` before writing it; everyone reads `docs/notes/research/anthropic-ollama-structured.md`.
