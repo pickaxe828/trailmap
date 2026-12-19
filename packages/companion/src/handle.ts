@@ -20,6 +20,7 @@ export interface CompanionContext {
   /** Auth lifecycle notifications sent by the Native Messaging host. */
   emit?: (event: CompanionEvent) => void;
   now?: () => number;
+  inferenceDeadlineMs?: number;
   authorizeDispatch?: (auditId: string, dispatch: ModelDispatch) => Promise<boolean | ((result: ModelAttemptResult) => void)>;
   acknowledgeDispatch?: (dispatchId: string, allow: boolean) => void;
   vault?: Vault;

@@ -350,3 +350,16 @@ test('the audit guard denying dispatch sends nothing', async () => {
     expect(seen).toEqual([]);
   });
 });
+
+test('a slow first attempt does not eat the repair attempt deadline', async () => {
+  await saveKey('openrouter');
+  ctx.inferenceDeadlineMs = 150;
+  const replies = ['{"takeaways":["only one"]}', validText];
+  await withApi('openrouter', async () => {
+    await Bun.sleep(90);
+    return chat(replies.shift()!);
+  }, async (seen) => {
+    expect(await completion('openrouter')).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(inferences(seen)).toHaveLength(2);
+  });
+});

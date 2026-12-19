@@ -22,18 +22,6 @@ function genericError(label: string, status: number, retry: number | undefined) 
   return new LlmFailure('provider_rejected', `${label} rejected the model request.`);
 }
 
-function mapFailure(
-  profile: CompatibleProfile, label: string, status: number, error: UpstreamError,
-  retryHeader: string | null, detectSchemaRejection: boolean, now: number,
-) {
-  if (detectSchemaRejection && SCHEMA_WORDS.test(error.message)
-    && (status === 400 || profile.schemaRejectionStatuses.includes(status))) {
-    return new SchemaRejected('provider_rejected', `${label} does not accept schema-constrained output for this model.`);
-  }
-  const retry = retryAfterMs(retryHeader, now);
-  return profile.mapError?.({ status, error, retryAfterMs: retry, now }) ?? genericError(label, status, retry);
-}
-
 function replyOf(body: unknown) {
   const choice = body && typeof body === 'object' ? (body as { choices?: unknown[] }).choices?.[0] : undefined;
   const fields = choice && typeof choice === 'object' ? choice as { message?: { content?: unknown }; finish_reason?: unknown; error?: unknown } : {};
@@ -50,6 +38,15 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
     const now = ctx.now ?? Date.now;
     const base = (ctx.env[profile.baseUrlEnv] ?? profile.baseUrl).replace(/\/+$/, '');
     const account = keyAccount(profile.id);
+    const mapFailure = (status: number, error: UpstreamError, retryHeader: string | null, detectSchemaRejection = false) => {
+      if (detectSchemaRejection && SCHEMA_WORDS.test(error.message)
+        && (status === 400 || profile.schemaRejectionStatuses.includes(status))) {
+        return new SchemaRejected('provider_rejected', `${label} does not accept schema-constrained output for this model.`);
+      }
+      const timestamp = now();
+      const retry = retryAfterMs(retryHeader, timestamp);
+      return profile.mapError?.({ status, error, retryAfterMs: retry, now: timestamp }) ?? genericError(label, status, retry);
+    };
     async function apiKey() {
       const key = await ctx.secrets.get(account);
       if (!key) throw new LlmFailure('api_key_missing', profile.missingKey);
@@ -62,12 +59,13 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
         const last = index === profile.catalogPaths.length - 1;
         try {
           const { body, status } = await requestJson(label, `${base}${path}`, { signal, headers: { authorization: `Bearer ${key}` } },
-            (res, error) => mapFailure(profile, label, res.status, parseUpstreamError(error), res.headers.get('retry-after'), false, now()));
+            (res, error) => mapFailure(res.status, parseUpstreamError(error), res.headers.get('retry-after')));
           const root = body && typeof body === 'object' ? body as { data?: unknown; models?: unknown } : {};
           const entries = Array.isArray(root.data) ? root.data : root.models;
           if (!Array.isArray(entries)) throw new LlmFailure('usage_unavailable', `${label} did not return a model catalog.`).diagnose('catalog_unavailable', status);
           const unique = new Map<string, LlmModel>();
           for (const model of profile.mapCatalog(entries)) {
+            // Guard against a misbehaving upstream echoing the API key back in a model id or label.
             if (!model.slug.includes(key) && !model.displayName.includes(key)) unique.set(model.slug, model);
           }
           return [...unique.values()];
@@ -87,7 +85,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
         const model = request.model ?? (profile.resolveDefault
           ? profile.resolveDefault(await catalog(key), llmTaskGroup(request.task))?.slug : undefined);
         if (!model) throw new LlmFailure('model_not_found', `Choose a model in Settings for ${label}.`);
-        const signal = AbortSignal.timeout(INFERENCE_DEADLINE_MS);
+        const deadlineMs = ctx.inferenceDeadlineMs ?? INFERENCE_DEADLINE_MS;
         const input = [{ role: 'user' as const, content: request.input }];
         const { $schema: _dialect, ...plainSchema } = request.schema;
 
@@ -97,10 +95,10 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
               ? { response_format: { type: 'json_schema', json_schema: { name: request.schemaName, strict: true, schema: decoderSchema(request.schema) } } }
               : profile.jsonObjectMode ? { response_format: { type: 'json_object' } } : {};
             const { body, status } = await requestJson(label, `${base}${profile.completionsPath ?? '/chat/completions'}`, {
-              method: 'POST', signal, headers: { ...JSON_HEADERS, authorization: `Bearer ${key}` },
+              method: 'POST', signal: AbortSignal.timeout(deadlineMs), headers: { ...JSON_HEADERS, authorization: `Bearer ${key}` },
               body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, { role: 'user', content: request.input }],
                 ...responseFormat, ...profile.extraBody }),
-            }, (res, error) => mapFailure(profile, label, res.status, parseUpstreamError(error), res.headers.get('retry-after'), mode === 'schema', now()));
+            }, (res, error) => mapFailure(res.status, parseUpstreamError(error), res.headers.get('retry-after'), mode === 'schema'));
             // Errors during generation can arrive as HTTP 200 with the error in the body.
             const reply = replyOf(body);
             const bodyError = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
@@ -108,7 +106,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
             if (embeddedError) {
               const inBody = parseUpstreamError({ error: embeddedError });
               const code = inBody.code ?? 502;
-              throw mapFailure(profile, label, code, inBody, null, false, now()).diagnose('http_status', code);
+              throw mapFailure(code, inBody, null).diagnose('http_status', code);
             }
             const text = reply.content;
             const output = reply.finish === 'stop' && text !== undefined && text.length > 0 && text.length <= MAX_REPLY_CHARS
