@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import type { ModelDispatch } from '@trailmap/shared';
+import { CompanionResponse, type ModelDispatch } from '@trailmap/shared';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,19 +67,20 @@ for (const id of IDS) {
     await saveKey(id);
     const audits: ModelDispatch[] = [];
     ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
-    await withApi(id, () => chat(validText), async (seen) => {
+    await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] }) : chat(validText), async (seen) => {
       const reply = await completion(id, { auditId: crypto.randomUUID() });
       expect(reply).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
-      expect(seen).toHaveLength(1);
-      expect(seen[0]).toMatchObject({ method: 'POST', path: id === 'opencode' ? '/inference/openai/v1/chat/completions' : '/v1/chat/completions', auth: `Bearer ${keyOf(id)}` });
-      expect(seen[0]!.body).toMatchObject({
+      const posts = inferences(seen);
+      expect(posts).toHaveLength(1);
+      expect(posts[0]).toMatchObject({ method: 'POST', path: id === 'opencode' ? '/inference/openai/v1/chat/completions' : '/v1/chat/completions', auth: `Bearer ${keyOf(id)}` });
+      expect(posts[0]!.body).toMatchObject({
         model: 'vendor/model-a',
         messages: [{ role: 'system', content: 'Extract takeaways.' }, { role: 'user', content: 'This Page is about CRDTs.' }],
         response_format: { type: 'json_schema', json_schema: { name: 'page_enrichment', strict: true, schema: relaxed } },
       });
-      for (const field of ['temperature', 'top_p', 'max_tokens']) expect(seen[0]!.body).not.toHaveProperty(field);
-      if (id === 'openrouter') expect(seen[0]!.body.provider).toEqual({ data_collection: 'deny', require_parameters: true });
-      else expect(seen[0]!.body).not.toHaveProperty('provider');
+      for (const field of ['temperature', 'top_p', 'max_tokens']) expect(posts[0]!.body).not.toHaveProperty(field);
+      if (id === 'openrouter') expect(posts[0]!.body.provider).toEqual({ data_collection: 'deny', require_parameters: true });
+      else expect(posts[0]!.body).not.toHaveProperty('provider');
     });
     expect(audits).toEqual([{ provider: ({ openrouter: 'OpenRouter', gemini: 'Gemini API', opencode: 'OpenCode' })[id],
       model: 'vendor/model-a', instructions: 'Extract takeaways.', input: [{ role: 'user', content: 'This Page is about CRDTs.' }] }]);
@@ -91,15 +92,15 @@ for (const id of IDS) {
     const audits: ModelDispatch[] = [];
     ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
     let replies = ['{"takeaways":["only one"]}', validText];
-    await withApi(id, () => chat(replies.shift()!), async (seen) => {
+    await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] }) : chat(replies.shift()!), async (seen) => {
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
-      expect(seen).toHaveLength(2);
+      expect(inferences(seen)).toHaveLength(2);
       expect(audits).toHaveLength(2);
       expect(audits[1]!.instructions).toStartWith('Extract takeaways.');
       expect(audits[1]!.instructions).toContain('did not match the schema');
       replies = ['{"takeaways":[]}', 'not json', validText];
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'error', code: 'invalid_output' });
-      expect(seen).toHaveLength(4);
+      expect(inferences(seen)).toHaveLength(4);
     });
   });
 
@@ -116,12 +117,14 @@ for (const id of IDS) {
     await saveKey(id);
     const audits: ModelDispatch[] = [];
     ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
-    await withApi(id, (entry) => entry.body.response_format?.type === 'json_schema'
-      ? Response.json({ error: { code: 400, message: "Unsupported parameter: 'response_format.json_schema'" } }, { status: 400 })
-      : chat(validText), async (seen) => {
+    await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] })
+      : entry.body.response_format?.type === 'json_schema'
+        ? Response.json({ error: { code: 400, message: "Unsupported parameter: 'response_format.json_schema'" } }, { status: 400 })
+        : chat(validText), async (seen) => {
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
-      expect(seen).toHaveLength(2);
-      const plain = seen[1]!.body;
+      const posts = inferences(seen);
+      expect(posts).toHaveLength(2);
+      const plain = posts[1]!.body;
       expect(plain.messages[0].content).toContain('Extract takeaways.');
       expect(plain.messages[0].content).toContain('"takeaways"');
       expect(plain.response_format?.type).not.toBe('json_schema');
@@ -134,7 +137,7 @@ for (const id of IDS) {
     await saveKey(id);
     await withApi(id, () => Response.json({ error: { code: 400, message: 'context too long' } }, { status: 400 }), async (seen) => {
       expect(await completion(id)).toMatchObject({ type: 'error', code: 'provider_rejected' });
-      expect(seen).toHaveLength(1);
+      expect(inferences(seen)).toHaveLength(1);
     });
   });
 
@@ -146,7 +149,6 @@ for (const id of IDS) {
       [418, 'provider_rejected'],
     ];
     for (const [status, code, headers] of cases) {
-      if (id === 'openrouter' && status === 503) continue; // routing condition, covered below
       await withApi(id, () => Response.json({ error: { code: status, message: 'LEAKED upstream text' } }, { status, headers }), async () => {
         const reply = await completion(id);
         expect(reply).toMatchObject({ type: 'error', code });
@@ -192,7 +194,9 @@ test('OpenRouter error quirks: routing 404, credit kinds, budget 403, errors ins
     .toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 7000 });
   expect(await reply(402, err(402, 'busy'), { 'retry-after': '7' })).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 7000 });
   expect(await reply(403, err(403, 'cap', { limit_source: 'openrouter_key_limit' }))).toMatchObject({ code: 'provider_quota_exceeded' });
-  expect(await reply(403, err(403, 'forbidden'))).toMatchObject({ code: 'invalid_api_key' });
+  expect(await reply(403, err(403, 'flagged by moderation'))).toMatchObject({ code: 'provider_rejected' });
+  expect(await reply(401, err(401, 'invalid key'))).toMatchObject({ code: 'invalid_api_key' });
+  expect(await reply(503, err(503, 'upstream gateway overloaded'))).toMatchObject({ code: 'usage_unavailable' });
   expect(await reply(200, err(502, 'upstream down'))).toMatchObject({ code: 'usage_unavailable' });
   expect(await reply(200, { choices: [{ error: { code: 429, message: 'slow' }, message: { content: '{' } }] })).toMatchObject({ code: 'provider_rate_limited' });
   expect(await reply(200, { error: null, choices: [{ error: null, message: { role: 'assistant', content: validText }, finish_reason: 'stop' }] }))
@@ -203,6 +207,12 @@ test('OpenRouter error quirks: routing 404, credit kinds, budget 403, errors ins
   expect(daily).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 90 * 60_000 });
   const httpDate = new Date(FIXED_NOW + 30_000).toUTCString();
   expect(await reply(429, err(429, 'slow'), { 'retry-after': httpDate })).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 30_000 });
+  // Non-zero milliseconds in `now` must still yield a positive integer retryAfterMs that passes the wire schema.
+  ctx.now = () => FIXED_NOW + 710;
+  const subSecondDate = new Date(FIXED_NOW + 1_000).toUTCString(); // 290 ms delta (triggers float inaccuracy via /1000 * 1000)
+  const subSecondReply = await reply(429, err(429, 'slow'), { 'retry-after': subSecondDate });
+  expect(subSecondReply).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 290 });
+  expect(CompanionResponse.safeParse(subSecondReply).success).toBe(true);
 });
 
 test('OpenRouter falls back to plain instructions when no allowed upstream supports response_format', async () => {
@@ -245,7 +255,7 @@ test('OpenCode: entitlement and free-model 403s are not an invalid key, and 410 
 });
 
 const catalogOf = async () => {
-  const reply = await send('llm.models') as { models: { provider: string; slug: string; displayName: string }[]; providers: any[] };
+  const reply = await send('llm.models') as { models: { provider: string; slug: string; displayName: string; structuredOutput?: boolean }[]; providers: any[] };
   return reply;
 };
 
@@ -267,18 +277,59 @@ test('OpenRouter catalog keeps text models with structured outputs and uses the 
   });
 });
 
-test('OpenCode catalog keeps paid chat-completions text models only', async () => {
+test('OpenCode catalog keeps paid chat-completions text models only and marks plain-JSON models', async () => {
   await saveKey('opencode');
   const entry = (id: string, extra: object = {}) => ({ id, name: id.toUpperCase(), type: 'chat', modalities: { output: ['text'] },
     api: { 'chat-completions': { base_url: 'x' } }, cost: { text: { input: { price: 0.5 } } }, ...extra });
   await withApi('opencode', (seen) => seen.method === 'GET' && seen.path === '/inference/v1/models'
     ? Response.json({ data: [
-      entry('paid'), entry('free', { cost: { text: { input: { price: 0 } } } }), entry('responses-only', { api: { responses: {} } }),
+      entry('paid-structured', { capabilities: { structured_output: true } }),
+      entry('paid-plain'),
+      entry('paid-false', { capabilities: { structured_output: false } }),
+      entry('free', { cost: { text: { input: { price: 0 } } } }), entry('responses-only', { api: { responses: {} } }),
       entry('embed', { type: 'embedding' }), entry('image-out', { modalities: { output: ['image'] } }),
     ] })
     : Response.json({ error: { message: 'not found' } }, { status: 404 }), async (seen) => {
-    expect((await catalogOf()).models.filter((m) => m.provider === 'opencode')).toEqual([{ provider: 'opencode', slug: 'paid', displayName: 'PAID' }]);
+    expect((await catalogOf()).models.filter((m) => m.provider === 'opencode')).toEqual([
+      { provider: 'opencode', slug: 'paid-structured', displayName: 'PAID-STRUCTURED' },
+      { provider: 'opencode', slug: 'paid-plain', displayName: 'PAID-PLAIN', structuredOutput: false },
+      { provider: 'opencode', slug: 'paid-false', displayName: 'PAID-FALSE', structuredOutput: false },
+    ]);
     expect(seen[0]).toMatchObject({ method: 'GET', path: '/inference/v1/models', auth: `Bearer ${keyOf('opencode')}` });
+  });
+});
+
+test('OpenCode models without structured_output capability go straight to plain-instruction mode', async () => {
+  await saveKey('opencode');
+  const entry = (id: string, extra: object = {}) => ({ id, name: id.toUpperCase(), type: 'chat', modalities: { output: ['text'] },
+    api: { 'chat-completions': { base_url: 'x' } }, cost: { text: { input: { price: 0.5 } } }, ...extra });
+  const catalogBody = { data: [
+    entry('structured-model', { capabilities: { structured_output: true } }),
+    entry('plain-model'),
+  ] };
+  await withApi('opencode', (seen) => seen.method === 'GET' ? Response.json(catalogBody) : chat(validText), async (seen) => {
+    const gets = () => seen.filter((item) => item.method === 'GET');
+    // Warm cache via llm.models: plain-model goes straight to plain instructions without refetching catalog.
+    await catalogOf();
+    expect(gets()).toHaveLength(1);
+    expect(await completion('opencode', { model: 'plain-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(gets()).toHaveLength(1);
+    expect(inferences(seen)).toHaveLength(1);
+    expect(inferences(seen)[0]!.body).not.toHaveProperty('response_format');
+    expect(inferences(seen)[0]!.body.messages[0].content).toContain('"takeaways"');
+
+    // Structured model still uses json_schema.
+    expect(await completion('opencode', { model: 'structured-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(inferences(seen)[1]!.body.response_format?.type).toBe('json_schema');
+
+    // Cold cache (after key reset): complete() fetches catalog once and still skips json_schema.
+    await saveKey('opencode');
+    expect(await completion('opencode', { model: 'plain-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(await completion('opencode', { model: 'plain-model' })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(gets()).toHaveLength(2);
+    expect(inferences(seen)).toHaveLength(4);
+    expect(inferences(seen)[2]!.body).not.toHaveProperty('response_format');
+    expect(inferences(seen)[3]!.body).not.toHaveProperty('response_format');
   });
 });
 
@@ -341,5 +392,47 @@ test('the audit guard denying dispatch sends nothing', async () => {
   await withApi('openrouter', () => { throw new Error('unexpected'); }, async (seen) => {
     expect(await completion('openrouter', { auditId: crypto.randomUUID() })).toMatchObject({ type: 'error', code: 'dispatch_cancelled' });
     expect(seen).toEqual([]);
+  });
+});
+
+test('a slow first attempt does not eat the repair attempt deadline', async () => {
+  await saveKey('openrouter');
+  ctx.inferenceDeadlineMs = 150;
+  const replies = ['{"takeaways":["only one"]}', validText];
+  await withApi('openrouter', async () => {
+    await Bun.sleep(90);
+    return chat(replies.shift()!);
+  }, async (seen) => {
+    expect(await completion('openrouter')).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(inferences(seen)).toHaveLength(2);
+  });
+});
+
+test('Gemini caches the resolved catalog per key across completions and invalidates on key changes', async () => {
+  await saveKey('gemini');
+  let models = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  await withApi('gemini', (entry) => entry.method === 'GET' ? Response.json({ data: models.map((id) => ({ id })) }) : chat(validText), async (seen) => {
+    const gets = () => seen.filter((entry) => entry.method === 'GET');
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'llm.complete' });
+    expect(await completion('gemini', { model: undefined, task: 'field_notes' })).toMatchObject({ type: 'llm.complete' });
+    expect(gets()).toHaveLength(1);
+    expect(inferences(seen).map((entry) => entry.body.model)).toEqual(['gemini-3.5-flash-lite', 'gemini-helium']);
+
+    // Saving a key invalidates the cached default so the next completion refetches.
+    models = ['gemini-3.8-flash'];
+    await send('keys.set', { provider: 'gemini', key: keyOf('gemini') });
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'llm.complete' });
+    expect(gets()).toHaveLength(2);
+    expect(inferences(seen).at(-1)!.body.model).toBe('gemini-3.8-flash');
+
+    // Removing and re-saving a key also invalidates, and llm.models warms the cache for complete().
+    models = ['gemini-3.5-flash-lite'];
+    await send('keys.delete', { provider: 'gemini' });
+    await saveKey('gemini');
+    await catalogOf();
+    expect(gets()).toHaveLength(3);
+    expect(await completion('gemini', { model: undefined })).toMatchObject({ type: 'llm.complete' });
+    expect(gets()).toHaveLength(3);
+    expect(inferences(seen).at(-1)!.body.model).toBe('gemini-3.5-flash-lite');
   });
 });

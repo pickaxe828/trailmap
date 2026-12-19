@@ -2,10 +2,9 @@ import { z } from 'zod';
 import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmModel, llmTaskGroup } from '@trailmap/shared';
 import type { CompanionContext } from '../handle';
 import { CATALOG_DEADLINE_MS, INFERENCE_DEADLINE_MS, JSON_HEADERS, rateLimited, requestJson, runDispatch } from './http';
-import { ANTHROPIC_KEY_ACCOUNT, invalidOutput, keyAccount, LlmFailure, outputValidator, type LlmProvider } from './provider';
+import { invalidOutput, keyAccount, LlmFailure, outputValidator, type LlmProvider } from './provider';
 import { decoderSchema } from './decoder-schema';
 
-export { ANTHROPIC_KEY_ACCOUNT };
 const label = LLM_PROVIDER_NAMES.anthropic;
 const Reply = z.object({ stop_reason: z.string(), content: z.array(z.unknown()) });
 const TextBlock = z.object({ type: z.literal('text'), text: z.string().max(1_048_576) });

@@ -71,7 +71,11 @@ export const ModelAttemptResult = z.discriminatedUnion('outcome', [
 ]);
 export type ModelAttemptResult = z.infer<typeof ModelAttemptResult>;
 
-export const LlmModel = z.object({ slug: z.string().min(1).max(200), displayName: z.string().min(1) });
+export const LlmModel = z.object({
+  slug: z.string().min(1).max(200),
+  displayName: z.string().min(1),
+  structuredOutput: z.boolean().optional(),
+});
 export type LlmModel = z.infer<typeof LlmModel>;
 
 export const ProviderModel = LlmModel.extend({ provider: LlmProviderId });

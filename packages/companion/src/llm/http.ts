@@ -46,17 +46,19 @@ export async function requestJson(
   }
 }
 
-const MAX_RETRY_AFTER_S = 900;
+const MAX_RETRY_AFTER_MS = 900_000;
 
 export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
   if (header === null) return;
-  const seconds = /^\d+$/.test(header) ? Number(header) : (Date.parse(header) - now) / 1000;
-  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : undefined;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return;
+  const whole = Math.min(Math.round(ms), MAX_RETRY_AFTER_MS);
+  return whole > 0 ? whole : undefined;
 }
 
-export function rateLimited(label: string, res: Response, now?: number) {
+export function rateLimited(label: string, res: Response) {
   return new LlmFailure('provider_rate_limited', `${label} is rate limiting requests. Try again later.`, {
-    retryAfterMs: retryAfterMs(res.headers.get('retry-after'), now),
+    retryAfterMs: retryAfterMs(res.headers.get('retry-after')),
   });
 }
 

@@ -11,9 +11,9 @@ import type { CompanionStatus, ResponseFor } from '../companion/client';
 import { onCompanionEvent, requestCompanion } from '../companion/relay';
 import { ChatGptConnection } from '../ui/ChatGptConnection';
 import {
-  COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, isKeyedProvider, keyProviderLabel,
-  keyProvidersFor, offeredKeyProviders, pickerState, providerShortName, providerStatusText, requiresModelChoice,
-  vanishedModelMessage,
+  COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, hasNoFirstModelFallback, isKeyedProvider,
+  keyProviderLabel, keyProvidersFor, modelOptionLabel, offeredKeyProviders, offeredProviders, pickerState,
+  providerShortName, providerStatusText, vanishedModelMessage,
 } from './providers';
 import { onModelRoutesChanged, readModelRoutes, saveModelRoute, type ModelRoutes } from './settings';
 
@@ -30,7 +30,8 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   const [catalog, setCatalog] = useState<Catalog>();
   const [keyInputs, setKeyInputs] = useState<Partial<Record<KeyedProviderId, string>>>({});
   const [keySets, setKeySets] = useState<Partial<Record<KeyedProviderId, boolean>>>({});
-  const { providers: keyProviders, needsUpdate } = offeredKeyProviders(companion);
+  const { providers: keyProviders, needsUpdate, canDeleteKeys } = offeredKeyProviders(companion);
+  const shownProviders = offeredProviders(keyProviders);
   const [routes, setRoutes] = useState<ModelRoutes>();
   const [version, refresh] = useState(0);
   const [error, setError] = useState<string>();
@@ -93,6 +94,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   }
 
   async function removeKey(provider: KeyedProviderId) {
+    if (!canDeleteKeys) return;
     setError(undefined);
     try {
       await requestCompanion('keys.delete', { provider });
@@ -104,15 +106,14 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
 
   function modelsFor(provider: LlmProviderId) {
     return (catalog?.models ?? []).flatMap((model) => 'provider' in model && model.provider === provider
-      ? [{ value: model.slug, label: model.displayName }] : []);
+      ? [{ value: model.slug, label: modelOptionLabel(model) }] : []);
   }
 
   function taskFields(group: LlmTaskGroup, title: string) {
     if (!routes) return null;
     const route = routes[group];
     const models = modelsFor(route.provider);
-    const shown = LlmProviderId.options.filter((provider) => !isKeyedProvider(provider) || keyProviders.includes(provider));
-    const choices = shown.map((provider) => ({ value: provider, label: LLM_PROVIDER_NAMES[provider],
+    const choices = shownProviders.map((provider) => ({ value: provider, label: LLM_PROVIDER_NAMES[provider],
       disabled: provider !== 'chatgpt' && provider !== route.provider && modelsFor(provider).length === 0 }));
     const defaults = catalog?.providers?.find(({ provider }) => provider === route.provider)?.defaultModels;
     const state = pickerState({ provider: route.provider, group, models, route, defaults });
@@ -130,7 +131,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
         <Heading level={3}>{title}</Heading>
         <Selector label={`${title} provider`} options={choices} value={route.provider} onChange={(value) => {
           const provider = LlmProviderId.parse(value);
-          if (provider === 'chatgpt' || requiresModelChoice(provider)) return save(provider);
+          if (provider === 'chatgpt' || hasNoFirstModelFallback(provider)) return save(provider);
           const available = modelsFor(provider);
           const preferred = provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group] : undefined;
           save(provider, available.find(({ value }) => value === preferred)?.value ?? available[0]?.value);
@@ -153,7 +154,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
       {connected && (
         <VStack gap={2} hAlign="start">
           <ChatGptConnection />
-          {catalog && LlmProviderId.options.filter((provider) => !isKeyedProvider(provider) || keyProviders.includes(provider)).map((provider) => (
+          {catalog && shownProviders.map((provider) => (
             <Text as="p" key={provider}>{LLM_PROVIDER_NAMES[provider]}: {providerStatusText(catalog, provider, isKeyedProvider(provider) ? keySets[provider] : undefined)}</Text>
           ))}
           {catalog?.providers?.find(({ provider, error }) => provider === 'ollama' && error === 'provider_unreachable') && (
@@ -172,7 +173,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
               <HStack gap={2} wrap="wrap">
                 <Button label={`Save ${providerShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
                   isDisabled={!(keyInputs[provider] ?? '').trim()} />
-                {keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
+                {canDeleteKeys && keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
                   clickAction={() => removeKey(provider)} />}
               </HStack>
             </VStack>

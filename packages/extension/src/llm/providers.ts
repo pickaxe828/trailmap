@@ -1,4 +1,4 @@
-import { ANTHROPIC_DEFAULT_MODELS, KeyedProviderId, LLM_PROVIDER_NAMES, type LlmProviderId, type LlmTaskGroup } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, KeyedProviderId, LLM_PROVIDER_NAMES, LlmProviderId, type LlmModel, type LlmTaskGroup } from '@trailmap/shared';
 import type { CompanionStatus, ResponseFor } from '../companion/client';
 
 const ANTHROPIC_ONLY: readonly KeyedProviderId[] = ['anthropic'];
@@ -15,9 +15,15 @@ export function keyProvidersFor(supportsKeyed: boolean): readonly KeyedProviderI
  * The companion only knows the new providers once its hello carries `keyedProviders`.
  * Without it Settings keeps the Anthropic key and tells the user to update.
  */
-export function offeredKeyProviders(companion: CompanionStatus): { providers: readonly KeyedProviderId[]; needsUpdate: boolean } {
+export function offeredKeyProviders(companion: CompanionStatus): {
+  providers: readonly KeyedProviderId[]; needsUpdate: boolean; canDeleteKeys: boolean;
+} {
   const supported = companion.state === 'connected' && companion.keyedProviders === true;
-  return { providers: keyProvidersFor(supported), needsUpdate: !supported };
+  return { providers: keyProvidersFor(supported), needsUpdate: !supported, canDeleteKeys: supported };
+}
+
+export function offeredProviders(keyProviders: readonly KeyedProviderId[]): LlmProviderId[] {
+  return LlmProviderId.options.filter((provider) => !isKeyedProvider(provider) || keyProviders.includes(provider));
 }
 
 export const COMPANION_UPDATE_COPY =
@@ -66,11 +72,11 @@ export function providerStatusText(catalog: Catalog, provider: LlmProviderId, ke
   }
 }
 
-/** Providers where Trailmap never guesses a model: the user must choose, unless the companion resolved a default. */
-const CHOICE_REQUIRED: ReadonlySet<LlmProviderId> = new Set(['openrouter', 'opencode', 'gemini']);
+/** Providers with no client-side first-model fallback: they use a companion-resolved default or ask the user to choose. */
+const NO_FIRST_MODEL_FALLBACK: ReadonlySet<LlmProviderId> = new Set(['openrouter', 'opencode', 'gemini']);
 
-export function requiresModelChoice(provider: LlmProviderId): boolean {
-  return CHOICE_REQUIRED.has(provider);
+export function hasNoFirstModelFallback(provider: LlmProviderId): boolean {
+  return NO_FIRST_MODEL_FALLBACK.has(provider);
 }
 
 export type PickerState =
@@ -86,9 +92,9 @@ export function pickerState({ provider, group, models, route, defaults }: {
 }): PickerState {
   if (route.model) return models.some(({ value }) => value === route.model) ? { kind: 'chosen' } : { kind: 'vanished', model: route.model };
   const resolved = defaults?.[group] ?? (provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group]
-    : requiresModelChoice(provider) ? undefined : models[0]?.value);
+    : hasNoFirstModelFallback(provider) ? undefined : models[0]?.value);
   if (resolved) return { kind: 'default', slug: resolved, label: models.find(({ value }) => value === resolved)?.label ?? resolved };
-  return requiresModelChoice(provider) ? { kind: 'needs-choice' } : { kind: 'none' };
+  return hasNoFirstModelFallback(provider) ? { kind: 'needs-choice' } : { kind: 'none' };
 }
 
 export function vanishedModelMessage(provider: LlmProviderId, model: string): string {
@@ -102,4 +108,8 @@ export function providerShortName(provider: LlmProviderId): string {
 
 export function keyProviderLabel(provider: KeyedProviderId): string {
   return `${providerShortName(provider)} API key`;
+}
+
+export function modelOptionLabel(model: Pick<LlmModel, 'displayName' | 'structuredOutput'>): string {
+  return model.structuredOutput === false ? `${model.displayName} (JSON by instructions)` : model.displayName;
 }

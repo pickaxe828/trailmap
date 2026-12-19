@@ -25,6 +25,8 @@ export interface CompatibleProfile {
   extraBody?: Record<string, unknown>;
   /** Plain-instruction mode asks for `json_object` only where the provider is known to take it. */
   jsonObjectMode: boolean;
+  /** When true, consult the cached catalog before inference to send models with `structuredOutput: false` straight to plain mode. */
+  catalogStructuredOutput?: boolean;
   /** Statuses (besides 400) that can mean "the response_format was refused". */
   schemaRejectionStatuses: number[];
   mapError?(context: ErrorContext): LlmFailure | undefined;
@@ -33,8 +35,8 @@ export interface CompatibleProfile {
 const Entry = z.looseObject({ id: z.string() });
 const text = (value: unknown) => typeof value === 'string' ? value : undefined;
 const list = (value: unknown) => Array.isArray(value) ? value : [];
-const model = (slug: string, displayName?: string) => {
-  const parsed = LlmModel.safeParse({ slug, displayName: displayName || slug });
+const model = (slug: string, displayName?: string, structuredOutput?: boolean) => {
+  const parsed = LlmModel.safeParse({ slug, displayName: displayName || slug, ...(structuredOutput === false ? { structuredOutput: false } : {}) });
   return parsed.success ? [parsed.data] : [];
 };
 
@@ -50,7 +52,7 @@ export function parseUpstreamError(body: unknown): UpstreamError {
   };
 }
 
-const NO_UPSTREAM = /^No allowed providers are available/i;
+const NO_UPSTREAM = /^no allowed providers are available|no available (?:model )?provider.*routing requirements/i;
 
 const openrouter: CompatibleProfile = {
   id: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', baseUrlEnv: 'TRAILMAP_OPENROUTER_BASE_URL',
@@ -69,7 +71,7 @@ const openrouter: CompatibleProfile = {
   jsonObjectMode: true,
   schemaRejectionStatuses: [404, 503],
   mapError({ status, error, retryAfterMs, now }) {
-    if ((status === 404 && NO_UPSTREAM.test(error.message)) || status === 503) {
+    if ((status === 404 || status === 503) && NO_UPSTREAM.test(error.message)) {
       return new LlmFailure('provider_rejected', 'No upstream allowed by your OpenRouter privacy settings serves this model. Pick another model in Trailmap Settings.');
     }
     if (status === 402) {
@@ -77,7 +79,11 @@ const openrouter: CompatibleProfile = {
         ? new LlmFailure('provider_rate_limited', 'OpenRouter is limiting requests for now. Try again later.', { retryAfterMs })
         : new LlmFailure('provider_quota_exceeded', 'Check your OpenRouter credits and key limits.');
     }
-    if (status === 403 && error.limitSource) return new LlmFailure('provider_quota_exceeded', 'Check your OpenRouter credits and key limits.');
+    if (status === 403) {
+      return error.limitSource
+        ? new LlmFailure('provider_quota_exceeded', 'Check your OpenRouter credits and key limits.')
+        : new LlmFailure('provider_rejected', 'OpenRouter refused this request. Check your guardrails or pick another model.');
+    }
     if (status === 429 && retryAfterMs === undefined && /per-day|daily|per day/i.test(error.message)) {
       // The free-model daily window resets at 00:00 UTC.
       const current = new Date(now);
@@ -121,9 +127,12 @@ const opencode: CompatibleProfile = {
     if (!slug || fields.type !== 'chat' || !fields.api?.['chat-completions']) return [];
     if (!list(fields.modalities?.output).includes('text')) return [];
     const price = fields.cost?.text?.input?.price;
-    return typeof price === 'number' && price > 0 ? model(slug, text(fields.name)) : [];
+    if (typeof price !== 'number' || price <= 0) return [];
+    const structuredOutput = fields.capabilities?.structured_output === true ? undefined : false;
+    return model(slug, text(fields.name), structuredOutput);
   }),
   jsonObjectMode: false,
+  catalogStructuredOutput: true,
   schemaRejectionStatuses: [],
   mapError({ status, error }) {
     if (status === 403) {

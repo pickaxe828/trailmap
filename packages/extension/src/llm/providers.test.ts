@@ -2,18 +2,23 @@ import { expect, test } from 'bun:test';
 import { LLM_PROVIDER_NAMES, type LlmProviderId } from '@trailmap/shared';
 import { modelFailureMessage } from '../jobs/labels';
 import {
-  KEY_PROVIDER_COPY, offeredKeyProviders, pickerState, providerStatusText, SUBSCRIPTION_SIGN_IN_COPY,
+  KEY_PROVIDER_COPY, modelOptionLabel, offeredKeyProviders, offeredProviders, pickerState, providerStatusText,
+  SUBSCRIPTION_SIGN_IN_COPY,
 } from './providers';
 
 const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | string; defaultModels?: { extraction?: string; notes?: string } }>,
   models: Array<{ provider: LlmProviderId; slug: string; displayName: string }> = []) =>
   ({ type: 'llm.models' as const, id: 'x', models, providers } as Parameters<typeof providerStatusText>[0]);
 
-test('a companion without the keyedProviders flag is told to update and is offered only Anthropic', () => {
-  expect(offeredKeyProviders({ state: 'connected', version: '1' })).toEqual({ providers: ['anthropic'], needsUpdate: true });
-  expect(offeredKeyProviders({ state: 'connected', version: '1', keyedProviders: true })).toEqual({
-    providers: ['anthropic', 'openrouter', 'gemini', 'opencode'], needsUpdate: false,
+test('a companion without the keyedProviders flag is told to update, is offered only Anthropic, and cannot delete keys', () => {
+  const old = offeredKeyProviders({ state: 'connected', version: '1' });
+  expect(old).toEqual({ providers: ['anthropic'], needsUpdate: true, canDeleteKeys: false });
+  expect(offeredProviders(old.providers)).toEqual(['chatgpt', 'anthropic', 'ollama']);
+  const current = offeredKeyProviders({ state: 'connected', version: '1', keyedProviders: true });
+  expect(current).toEqual({
+    providers: ['anthropic', 'openrouter', 'gemini', 'opencode'], needsUpdate: false, canDeleteKeys: true,
   });
+  expect(offeredProviders(current.providers)).toEqual(['chatgpt', 'anthropic', 'ollama', 'openrouter', 'gemini', 'opencode']);
 });
 
 test('status wording is shared by every keyed provider', () => {
@@ -62,4 +67,10 @@ test('failure messages name the keyed provider', () => {
   expect(modelFailureMessage('api_key_missing', 'gemini')).toBe('Save a Gemini API key in Settings.');
   expect(modelFailureMessage('invalid_api_key', 'openrouter')).toContain(LLM_PROVIDER_NAMES.openrouter);
   expect(modelFailureMessage('model_not_found', 'opencode')).toContain('OpenCode');
+});
+
+test('models without structured output are marked in picker labels', () => {
+  expect(modelOptionLabel({ displayName: 'MiniMax M3', structuredOutput: false })).toBe('MiniMax M3 (JSON by instructions)');
+  expect(modelOptionLabel({ displayName: 'GLM 5', structuredOutput: true })).toBe('GLM 5');
+  expect(modelOptionLabel({ displayName: 'GLM 5' })).toBe('GLM 5');
 });
