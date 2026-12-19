@@ -15,6 +15,11 @@ async function readJson(req: import('node:http').IncomingMessage) {
   for await (const part of req) raw += part;
   return JSON.parse(raw);
 }
+
+async function choose(page: import('@playwright/test').Page, field: string, option: string) {
+  await page.getByRole('combobox', { name: field, exact: true }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
 const test = base.extend<{ localApi: string }>({
   localApi: async ({}, use) => {
     const server = createServer(async (req, res) => {
@@ -99,10 +104,9 @@ test('onboarding can save an Anthropic key and select Ollama for notes', async (
   await onboarding.getByLabel('Anthropic API key').fill(fakeKey);
   await onboarding.getByRole('button', { name: 'Save Anthropic key' }).click();
   await expect(onboarding.getByText('Anthropic: Connected · key saved')).toBeVisible();
-  for (const [field, option] of [['Extraction provider', 'Anthropic'], ['Notes provider', 'Ollama']]) {
-    await onboarding.getByRole('combobox', { name: field, exact: true }).click();
-    await onboarding.getByRole('option', { name: option, exact: true }).click();
-    await expect(onboarding.getByRole('combobox', { name: field, exact: true })).toHaveText(option!);
+  for (const [field, option] of [['Extraction provider', 'Anthropic'], ['Notes provider', 'Ollama']] as const) {
+    await choose(onboarding, field, option);
+    await expect(onboarding.getByRole('combobox', { name: field, exact: true })).toHaveText(option);
   }
   await onboarding.screenshot({ path: process.env.PROOF_DIR
     ? join(process.env.PROOF_DIR, 'onboarding-providers.png') : info.outputPath('onboarding-providers.png'), fullPage: true });
@@ -123,14 +127,10 @@ test('saves the key and uses independent model choices from Settings', async ({
   await settings.getByRole('button', { name: 'Save Anthropic key' }).click();
   await expect(key).toHaveValue('');
   await expect(settings.getByText('Anthropic: Connected · key saved')).toBeVisible();
-  const choose = async (field: string, option: string) => {
-    await settings.getByRole('combobox', { name: field, exact: true }).click();
-    await settings.getByRole('option', { name: option, exact: true }).click();
-  };
-  await choose('Extraction provider', 'Anthropic');
-  await choose('Extraction model', 'Fixture Claude');
-  await choose('Notes provider', 'Ollama');
-  await choose('Notes model', 'gemma:notes');
+  await choose(settings, 'Extraction provider', 'Anthropic');
+  await choose(settings, 'Extraction model', 'Fixture Claude');
+  await choose(settings, 'Notes provider', 'Ollama');
+  await choose(settings, 'Notes model', 'gemma:notes');
   await settings.reload();
   await expect(settings.getByRole('combobox', { name: 'Extraction model', exact: true })).toHaveText('Fixture Claude');
   await expect(settings.getByRole('combobox', { name: 'Notes model', exact: true })).toHaveText('gemma:notes');
@@ -197,13 +197,9 @@ test('Page enrichment succeeds through Gemini API and records the provider in Se
   await expect(key).toHaveValue('');
   await expect(settings.getByText('Gemini API: Connected · key saved')).toBeVisible();
 
-  const choose = async (field: string, option: string) => {
-    await settings.getByRole('combobox', { name: field, exact: true }).click();
-    await settings.getByRole('option', { name: option, exact: true }).click();
-  };
-  await choose('Extraction provider', 'Gemini API');
+  await choose(settings, 'Extraction provider', 'Gemini API');
   await expect(settings.getByRole('combobox', { name: 'Extraction model', exact: true })).toHaveText('Default: gemini-2.5-flash-lite');
-  await choose('Extraction model', 'gemini-2.5-flash');
+  await choose(settings, 'Extraction model', 'gemini-2.5-flash');
   await expect(settings.getByRole('combobox', { name: 'Extraction model', exact: true })).toHaveText('gemini-2.5-flash');
 
   const article = await context.newPage();

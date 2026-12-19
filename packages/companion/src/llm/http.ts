@@ -56,9 +56,9 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
   return whole > 0 ? whole : undefined;
 }
 
-export function rateLimited(label: string, res: Response, now?: number) {
+export function rateLimited(label: string, res: Response) {
   return new LlmFailure('provider_rate_limited', `${label} is rate limiting requests. Try again later.`, {
-    retryAfterMs: retryAfterMs(res.headers.get('retry-after'), now),
+    retryAfterMs: retryAfterMs(res.headers.get('retry-after')),
   });
 }
 

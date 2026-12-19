@@ -255,7 +255,7 @@ test('OpenCode: entitlement and free-model 403s are not an invalid key, and 410 
 });
 
 const catalogOf = async () => {
-  const reply = await send('llm.models') as { models: { provider: string; slug: string; displayName: string }[]; providers: any[] };
+  const reply = await send('llm.models') as { models: { provider: string; slug: string; displayName: string; structuredOutput?: boolean }[]; providers: any[] };
   return reply;
 };
 

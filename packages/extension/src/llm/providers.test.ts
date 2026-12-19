@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { LLM_PROVIDER_NAMES, type LlmProviderId } from '@trailmap/shared';
 import { modelFailureMessage } from '../jobs/labels';
 import {
-  KEY_PROVIDER_COPY, modelOptionLabel, offeredKeyProviders, pickerState, providerStatusText, SUBSCRIPTION_SIGN_IN_COPY,
+  KEY_PROVIDER_COPY, modelOptionLabel, offeredKeyProviders, offeredProviders, pickerState, providerStatusText,
+  SUBSCRIPTION_SIGN_IN_COPY,
 } from './providers';
 
 const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | string; defaultModels?: { extraction?: string; notes?: string } }>,
@@ -10,12 +11,14 @@ const catalog = (providers: Array<{ provider: LlmProviderId; error?: never | str
   ({ type: 'llm.models' as const, id: 'x', models, providers } as Parameters<typeof providerStatusText>[0]);
 
 test('a companion without the keyedProviders flag is told to update, is offered only Anthropic, and cannot delete keys', () => {
-  expect(offeredKeyProviders({ state: 'connected', version: '1' })).toEqual({
-    providers: ['anthropic'], needsUpdate: true, canDeleteKeys: false,
-  });
-  expect(offeredKeyProviders({ state: 'connected', version: '1', keyedProviders: true })).toEqual({
+  const old = offeredKeyProviders({ state: 'connected', version: '1' });
+  expect(old).toEqual({ providers: ['anthropic'], needsUpdate: true, canDeleteKeys: false });
+  expect(offeredProviders(old.providers)).toEqual(['chatgpt', 'anthropic', 'ollama']);
+  const current = offeredKeyProviders({ state: 'connected', version: '1', keyedProviders: true });
+  expect(current).toEqual({
     providers: ['anthropic', 'openrouter', 'gemini', 'opencode'], needsUpdate: false, canDeleteKeys: true,
   });
+  expect(offeredProviders(current.providers)).toEqual(['chatgpt', 'anthropic', 'ollama', 'openrouter', 'gemini', 'opencode']);
 });
 
 test('status wording is shared by every keyed provider', () => {
