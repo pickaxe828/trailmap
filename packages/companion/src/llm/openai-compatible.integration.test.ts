@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import type { ModelDispatch } from '@trailmap/shared';
+import { CompanionResponse, type ModelDispatch } from '@trailmap/shared';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -146,7 +146,6 @@ for (const id of IDS) {
       [418, 'provider_rejected'],
     ];
     for (const [status, code, headers] of cases) {
-      if (id === 'openrouter' && status === 503) continue; // routing condition, covered below
       await withApi(id, () => Response.json({ error: { code: status, message: 'LEAKED upstream text' } }, { status, headers }), async () => {
         const reply = await completion(id);
         expect(reply).toMatchObject({ type: 'error', code });
@@ -192,7 +191,9 @@ test('OpenRouter error quirks: routing 404, credit kinds, budget 403, errors ins
     .toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 7000 });
   expect(await reply(402, err(402, 'busy'), { 'retry-after': '7' })).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 7000 });
   expect(await reply(403, err(403, 'cap', { limit_source: 'openrouter_key_limit' }))).toMatchObject({ code: 'provider_quota_exceeded' });
-  expect(await reply(403, err(403, 'forbidden'))).toMatchObject({ code: 'invalid_api_key' });
+  expect(await reply(403, err(403, 'flagged by moderation'))).toMatchObject({ code: 'provider_rejected' });
+  expect(await reply(401, err(401, 'invalid key'))).toMatchObject({ code: 'invalid_api_key' });
+  expect(await reply(503, err(503, 'upstream gateway overloaded'))).toMatchObject({ code: 'usage_unavailable' });
   expect(await reply(200, err(502, 'upstream down'))).toMatchObject({ code: 'usage_unavailable' });
   expect(await reply(200, { choices: [{ error: { code: 429, message: 'slow' }, message: { content: '{' } }] })).toMatchObject({ code: 'provider_rate_limited' });
   expect(await reply(200, { error: null, choices: [{ error: null, message: { role: 'assistant', content: validText }, finish_reason: 'stop' }] }))
@@ -203,6 +204,12 @@ test('OpenRouter error quirks: routing 404, credit kinds, budget 403, errors ins
   expect(daily).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 90 * 60_000 });
   const httpDate = new Date(FIXED_NOW + 30_000).toUTCString();
   expect(await reply(429, err(429, 'slow'), { 'retry-after': httpDate })).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 30_000 });
+  // Non-zero milliseconds in `now` must still yield a positive integer retryAfterMs that passes the wire schema.
+  ctx.now = () => FIXED_NOW + 710;
+  const subSecondDate = new Date(FIXED_NOW + 1_000).toUTCString(); // 290 ms delta (triggers float inaccuracy via /1000 * 1000)
+  const subSecondReply = await reply(429, err(429, 'slow'), { 'retry-after': subSecondDate });
+  expect(subSecondReply).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 290 });
+  expect(CompanionResponse.safeParse(subSecondReply).success).toBe(true);
 });
 
 test('OpenRouter falls back to plain instructions when no allowed upstream supports response_format', async () => {
