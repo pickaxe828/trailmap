@@ -69,10 +69,14 @@ test('a companion without keyedProviders refuses openrouter, gemini and opencode
   expect(transport.latest.sent).toEqual([{ type: 'companion.hello', id: 'id1' }]);
 });
 
-test('a companion without keyedProviders refuses keys.delete (including Anthropic) without sending', async () => {
+test('a companion without keyedProviders refuses keys.delete (including Anthropic) and new keyed-provider key verbs without sending', async () => {
   client.start();
   transport.latest.receive({ type: 'companion.hello', id: 'id1', version: '9.9.9', modelAudit: true, modelProviders: true });
-  const replies = (['anthropic', 'gemini'] as const).map((provider) => client.request('keys.delete', { provider }));
+  const replies = [
+    ...(['anthropic', 'gemini'] as const).map((provider) => client.request('keys.delete', { provider })),
+    ...(['openrouter', 'gemini', 'opencode'] as const).map((provider) => client.request('keys.set', { provider, key: 'fixture-key' })),
+    ...(['openrouter', 'gemini', 'opencode'] as const).map((provider) => client.request('keys.status', { provider })),
+  ];
   client.stop();
   for (const reply of replies) {
     await expect(reply).rejects.toMatchObject({ code: 'not_connected', message: expect.stringContaining('Update the companion') });

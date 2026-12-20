@@ -132,7 +132,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
         const model = request.model ?? (profile.resolveDefault
           ? profile.resolveDefault(await cachedCatalog(key), llmTaskGroup(request.task))?.slug : undefined);
         if (!model) throw new LlmFailure('model_not_found', `Choose a model in Settings for ${label}.`);
-        const deadlineMs = ctx.inferenceDeadlineMs ?? INFERENCE_DEADLINE_MS;
+        const timeoutSignal = ctx.timeoutSignal ?? ((ms: number) => AbortSignal.timeout(ms));
         const input = [{ role: 'user' as const, content: request.input }];
         const { $schema: _dialect, ...plainSchema } = request.schema;
 
@@ -142,7 +142,7 @@ export function openAiCompatibleProvider(profile: CompatibleProfile) {
               ? { response_format: { type: 'json_schema', json_schema: { name: request.schemaName, strict: true, schema: decoderSchema(request.schema) } } }
               : profile.jsonObjectMode ? { response_format: { type: 'json_object' } } : {};
             const { body, status } = await requestJson(label, `${base}${profile.completionsPath ?? '/chat/completions'}`, {
-              method: 'POST', signal: AbortSignal.timeout(deadlineMs), headers: { ...JSON_HEADERS, authorization: `Bearer ${key}` },
+              method: 'POST', signal: timeoutSignal(INFERENCE_DEADLINE_MS), headers: { ...JSON_HEADERS, authorization: `Bearer ${key}` },
               body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, { role: 'user', content: request.input }],
                 ...responseFormat, ...profile.extraBody }),
             }, (res, error) => mapFailure(res.status, parseUpstreamError(error), res.headers.get('retry-after'), mode === 'schema'));

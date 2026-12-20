@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { CompanionResponse, type ModelDispatch } from '@trailmap/shared';
+import { CompanionResponse, type ModelAttemptResult, type ModelDispatch } from '@trailmap/shared';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleMessage, type CompanionContext } from '../handle';
+import { INFERENCE_DEADLINE_MS } from './http';
 import { FileSecretStore } from '../secrets';
 
 type Id = 'openrouter' | 'gemini' | 'opencode';
@@ -66,7 +67,8 @@ for (const id of IDS) {
   test(`${id}: sends audited strict json_schema chat completions and returns validated output`, async () => {
     await saveKey(id);
     const audits: ModelDispatch[] = [];
-    ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
+    const finishes: ModelAttemptResult[] = [];
+    ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return (result) => { finishes.push(result); }; };
     await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] }) : chat(validText), async (seen) => {
       const reply = await completion(id, { auditId: crypto.randomUUID() });
       expect(reply).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
@@ -84,13 +86,15 @@ for (const id of IDS) {
     });
     expect(audits).toEqual([{ provider: ({ openrouter: 'OpenRouter', gemini: 'Gemini API', opencode: 'OpenCode' })[id],
       model: 'vendor/model-a', instructions: 'Extract takeaways.', input: [{ role: 'user', content: 'This Page is about CRDTs.' }] }]);
+    expect(finishes).toEqual([{ outcome: 'succeeded', output: JSON.parse(validText) }]);
     expect(logs.join('\n')).not.toMatch(/fixture-only|CRDT|takeaways/);
   });
 
   test(`${id}: one audited repair after output that fails the original schema, then invalid_output`, async () => {
     await saveKey(id);
     const audits: ModelDispatch[] = [];
-    ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return true; };
+    const finishes: ModelAttemptResult[] = [];
+    ctx.authorizeDispatch = async (_id, dispatch) => { audits.push(dispatch); return (result) => { finishes.push(result); }; };
     let replies = ['{"takeaways":["only one"]}', validText];
     await withApi(id, (entry) => entry.method === 'GET' ? Response.json({ data: [] }) : chat(replies.shift()!), async (seen) => {
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
@@ -98,9 +102,17 @@ for (const id of IDS) {
       expect(audits).toHaveLength(2);
       expect(audits[1]!.instructions).toStartWith('Extract takeaways.');
       expect(audits[1]!.instructions).toContain('did not match the schema');
+      expect(finishes).toEqual([
+        { outcome: 'failed', errorCode: 'invalid_output', output: '{"takeaways":["only one"]}' },
+        { outcome: 'succeeded', output: JSON.parse(validText) },
+      ]);
       replies = ['{"takeaways":[]}', 'not json', validText];
       expect(await completion(id, { auditId: crypto.randomUUID() })).toMatchObject({ type: 'error', code: 'invalid_output' });
       expect(inferences(seen)).toHaveLength(4);
+      expect(finishes.slice(2)).toEqual([
+        { outcome: 'failed', errorCode: 'invalid_output', output: '{"takeaways":[]}' },
+        { outcome: 'failed', errorCode: 'invalid_output', output: 'not json' },
+      ]);
     });
   });
 
@@ -397,14 +409,24 @@ test('the audit guard denying dispatch sends nothing', async () => {
 
 test('a slow first attempt does not eat the repair attempt deadline', async () => {
   await saveKey('openrouter');
-  ctx.inferenceDeadlineMs = 150;
+  const deadlines: number[] = [];
+  const controllers: AbortController[] = [];
+  ctx.timeoutSignal = (ms) => {
+    deadlines.push(ms);
+    const controller = new AbortController();
+    controllers.push(controller);
+    return controller.signal;
+  };
+  ctx.authorizeDispatch = async () => () => {
+    if (controllers.length === 1) controllers[0]!.abort(new DOMException('deadline', 'TimeoutError'));
+  };
   const replies = ['{"takeaways":["only one"]}', validText];
-  await withApi('openrouter', async () => {
-    await Bun.sleep(90);
-    return chat(replies.shift()!);
-  }, async (seen) => {
-    expect(await completion('openrouter')).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+  await withApi('openrouter', () => chat(replies.shift()!), async (seen) => {
+    expect(await completion('openrouter', { auditId: crypto.randomUUID() })).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
     expect(inferences(seen)).toHaveLength(2);
+    expect(deadlines).toEqual([INFERENCE_DEADLINE_MS, INFERENCE_DEADLINE_MS]);
+    expect(controllers[0]!.signal.aborted).toBe(true);
+    expect(controllers[1]!.signal.aborted).toBe(false);
   });
 });
 

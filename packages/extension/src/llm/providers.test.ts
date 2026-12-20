@@ -19,6 +19,7 @@ test('a companion without the keyedProviders flag is told to update, is offered 
     providers: ['anthropic', 'openrouter', 'gemini', 'opencode'], needsUpdate: false, canDeleteKeys: true,
   });
   expect(offeredProviders(current.providers)).toEqual(['chatgpt', 'anthropic', 'ollama', 'openrouter', 'gemini', 'opencode']);
+  expect(offeredKeyProviders({ state: 'disconnected' })).toEqual({ providers: ['anthropic'], needsUpdate: false, canDeleteKeys: false });
 });
 
 test('status wording is shared by every keyed provider', () => {
@@ -49,9 +50,11 @@ test('OpenRouter and OpenCode need a model choice; Gemini shows its resolved def
   expect(pickerState({ provider: 'openrouter', group: 'notes', models, route: { model: 'a/b' } })).toEqual({ kind: 'chosen' });
 });
 
-test('a model that left the catalog is reported by name and provider', () => {
+test('a model that left the catalog is reported by name and provider, unless the catalog itself errored', () => {
   const state = pickerState({ provider: 'openrouter', group: 'notes', models: [{ value: 'a/b', label: 'B' }], route: { model: 'old/model' } });
   expect(state).toEqual({ kind: 'vanished', model: 'old/model' });
+  expect(pickerState({ provider: 'openrouter', group: 'notes', models: [], route: { model: 'a/b' }, catalogErrored: true })).toEqual({ kind: 'chosen' });
+  expect(pickerState({ provider: 'gemini', group: 'extraction', models: [], route: {}, catalogErrored: true })).toEqual({ kind: 'none' });
 });
 
 test('privacy copy names the data use and never claims the unconfirmed Google credit', () => {

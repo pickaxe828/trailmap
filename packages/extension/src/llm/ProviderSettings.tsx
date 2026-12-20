@@ -61,7 +61,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
     setCatalogError(undefined);
     setKeySets({});
     if (connected) {
-      for (const provider of keyProvidersFor(!needsUpdate)) {
+      for (const provider of keyProvidersFor(canDeleteKeys)) {
         void requestCompanion('keys.status', { provider }).then(
           ({ keySet }) => { if (current) setKeySets((sets) => ({ ...sets, [provider]: keySet })); },
           () => {}, // An unavailable secret store must not hide the other provider catalogs.
@@ -115,11 +115,13 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
     const models = modelsFor(route.provider);
     const choices = shownProviders.map((provider) => ({ value: provider, label: LLM_PROVIDER_NAMES[provider],
       disabled: provider !== 'chatgpt' && provider !== route.provider && modelsFor(provider).length === 0 }));
-    const defaults = catalog?.providers?.find(({ provider }) => provider === route.provider)?.defaultModels;
-    const state = pickerState({ provider: route.provider, group, models, route, defaults });
+    const providerStatus = catalog?.providers?.find(({ provider }) => provider === route.provider);
+    const catalogErrored = Boolean(providerStatus?.error);
+    const defaults = providerStatus?.defaultModels;
+    const state = pickerState({ provider: route.provider, group, models, route, defaults, catalogErrored });
     const missing = state.kind === 'vanished' ? state.model : undefined;
     // The "automatic" option always describes what an unset model would resolve to, even while one is chosen.
-    const unset = pickerState({ provider: route.provider, group, models, route: {}, defaults });
+    const unset = pickerState({ provider: route.provider, group, models, route: {}, defaults, catalogErrored });
     const automatic = { value: '', label: unset.kind === 'default' ? `Default: ${unset.label}`
       : unset.kind === 'needs-choice' ? 'Choose a model' : 'Automatic (no model available)' };
     const save = (provider: LlmProviderId, model?: string) => {
@@ -139,7 +141,12 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
         {state.kind === 'needs-choice' && <Text as="p" role="status">{LLM_PROVIDER_NAMES[route.provider]} has no default model. Choose one to use it for {title.toLowerCase()}.</Text>}
         {state.kind === 'vanished' && <Text as="p" role="alert">{vanishedModelMessage(route.provider, state.model)}</Text>}
         <Selector label={`${title} model`} description={TASK_HINTS[group]} value={route.model ?? ''} hasSearch={models.length > 8}
-          options={[automatic, ...(missing ? [{ value: missing, label: `${missing} (unavailable)`, disabled: true }] : []), ...models]}
+          options={[
+            automatic,
+            ...(missing ? [{ value: missing, label: `${missing} (unavailable)`, disabled: true }]
+              : route.model && catalogErrored ? [{ value: route.model, label: route.model, disabled: true }] : []),
+            ...models,
+          ]}
           onChange={(model) => save(route.provider, model || undefined)} />
         {route.model && state.kind === 'chosen' && unset.kind === 'default' && <Text as="p" type="supporting">{automatic.label}</Text>}
       </VStack>

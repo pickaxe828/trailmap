@@ -33,8 +33,22 @@ export interface CompatibleProfile {
 }
 
 const Entry = z.looseObject({ id: z.string() });
+const OpenRouterEntry = z.looseObject({
+  id: z.string(),
+  name: z.string().optional(),
+  supported_parameters: z.array(z.unknown()).optional(),
+  architecture: z.looseObject({ output_modalities: z.array(z.unknown()).optional() }).optional(),
+});
+const OpenCodeEntry = z.looseObject({
+  id: z.string(),
+  name: z.string().optional(),
+  type: z.string().optional(),
+  api: z.looseObject({ 'chat-completions': z.unknown().optional() }).optional(),
+  modalities: z.looseObject({ output: z.array(z.unknown()).optional() }).optional(),
+  cost: z.looseObject({ text: z.looseObject({ input: z.looseObject({ price: z.number().optional() }).optional() }).optional() }).optional(),
+  capabilities: z.looseObject({ structured_output: z.unknown().optional() }).optional(),
+});
 const text = (value: unknown) => typeof value === 'string' ? value : undefined;
-const list = (value: unknown) => Array.isArray(value) ? value : [];
 const model = (slug: string, displayName?: string, structuredOutput?: boolean) => {
   const parsed = LlmModel.safeParse({ slug, displayName: displayName || slug, ...(structuredOutput === false ? { structuredOutput: false } : {}) });
   return parsed.success ? [parsed.data] : [];
@@ -60,11 +74,12 @@ const openrouter: CompatibleProfile = {
   // The key-scoped list already respects the account's privacy settings; the public list is the fallback.
   catalogPaths: ['/models/user', '/models'],
   mapCatalog: (entries) => entries.flatMap((entry) => {
-    const fields = entry && typeof entry === 'object' ? entry as Record<string, any> : {};
-    const slug = text(fields.id);
-    if (!slug || !list(fields.supported_parameters).includes('structured_outputs')) return [];
-    if (!list(fields.architecture?.output_modalities).includes('text')) return [];
-    return model(slug, text(fields.name));
+    const parsed = OpenRouterEntry.safeParse(entry);
+    if (!parsed.success) return [];
+    const { id, name, supported_parameters, architecture } = parsed.data;
+    if (!supported_parameters?.includes('structured_outputs')) return [];
+    if (!architecture?.output_modalities?.includes('text')) return [];
+    return model(id, name);
   }),
   // Never ask OpenRouter to route to an upstream that may store or train on the prompt, or ignore the schema.
   extraBody: { provider: { data_collection: 'deny', require_parameters: true } },
@@ -122,14 +137,15 @@ const opencode: CompatibleProfile = {
   catalogPaths: ['/v1/models'],
   // Free models answer 403 to every client but OpenCode itself, so only paid Chat Completions text models are listed.
   mapCatalog: (entries) => entries.flatMap((entry) => {
-    const fields = entry && typeof entry === 'object' ? entry as Record<string, any> : {};
-    const slug = text(fields.id);
-    if (!slug || fields.type !== 'chat' || !fields.api?.['chat-completions']) return [];
-    if (!list(fields.modalities?.output).includes('text')) return [];
-    const price = fields.cost?.text?.input?.price;
+    const parsed = OpenCodeEntry.safeParse(entry);
+    if (!parsed.success) return [];
+    const { id, name, type, api, modalities, cost, capabilities } = parsed.data;
+    if (type !== 'chat' || !api?.['chat-completions']) return [];
+    if (!modalities?.output?.includes('text')) return [];
+    const price = cost?.text?.input?.price;
     if (typeof price !== 'number' || price <= 0) return [];
-    const structuredOutput = fields.capabilities?.structured_output === true ? undefined : false;
-    return model(slug, text(fields.name), structuredOutput);
+    const structuredOutput = capabilities?.structured_output === true ? undefined : false;
+    return model(id, name, structuredOutput);
   }),
   jsonObjectMode: false,
   catalogStructuredOutput: true,

@@ -18,8 +18,9 @@ export function keyProvidersFor(supportsKeyed: boolean): readonly KeyedProviderI
 export function offeredKeyProviders(companion: CompanionStatus): {
   providers: readonly KeyedProviderId[]; needsUpdate: boolean; canDeleteKeys: boolean;
 } {
-  const supported = companion.state === 'connected' && companion.keyedProviders === true;
-  return { providers: keyProvidersFor(supported), needsUpdate: !supported, canDeleteKeys: supported };
+  const connected = companion.state === 'connected';
+  const supported = connected && companion.keyedProviders === true;
+  return { providers: keyProvidersFor(supported), needsUpdate: connected && !supported, canDeleteKeys: supported };
 }
 
 export function offeredProviders(keyProviders: readonly KeyedProviderId[]): LlmProviderId[] {
@@ -86,10 +87,11 @@ export type PickerState =
   | { kind: 'vanished'; model: string }
   | { kind: 'none' };
 
-export function pickerState({ provider, group, models, route, defaults }: {
+export function pickerState({ provider, group, models, route, defaults, catalogErrored }: {
   provider: LlmProviderId; group: LlmTaskGroup; models: Array<{ value: string; label: string }>;
-  route: { model?: string }; defaults?: { extraction?: string; notes?: string };
+  route: { model?: string }; defaults?: { extraction?: string; notes?: string }; catalogErrored?: boolean;
 }): PickerState {
+  if (catalogErrored) return route.model ? { kind: 'chosen' } : { kind: 'none' };
   if (route.model) return models.some(({ value }) => value === route.model) ? { kind: 'chosen' } : { kind: 'vanished', model: route.model };
   const resolved = defaults?.[group] ?? (provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group]
     : hasNoFirstModelFallback(provider) ? undefined : models[0]?.value);
