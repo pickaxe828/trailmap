@@ -85,6 +85,7 @@ Note: #59 was widened on 2026-11-27 to "Journal: organise by selection and drag-
 | 70 | #158 | Companion: one OpenAI-compatible provider for the three | 68 (#156), 69 (#157) |
 | 71 | #159 | Settings and onboarding: keys and models | 69 (#157) |
 | 72 | #160 | E2E: Page enrichment through an API-key provider | 70 (#158), 71 (#159) |
+| 73 | #164 | Gemini platform (Vertex AI) provider with Sign in with Google Cloud | PR #161 |
 
 ## M4 rest (epic #29)
 

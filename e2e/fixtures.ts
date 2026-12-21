@@ -168,7 +168,8 @@ export const test = base.extend<Fixtures & Options, WorkerFixtures>({
       TRAILMAP_OPENAI_AUTH_BASE_URL: origin, TRAILMAP_OPENAI_BASE_URL: `${origin}/v1`,
       TRAILMAP_ANTHROPIC_BASE_URL: `${origin}/v1`, TRAILMAP_OLLAMA_BASE_URL: origin,
       TRAILMAP_OPENROUTER_BASE_URL: `${origin}/v1`, TRAILMAP_GEMINI_BASE_URL: `${origin}/v1`,
-      TRAILMAP_OPENCODE_BASE_URL: `${origin}/inference` });
+      TRAILMAP_OPENCODE_BASE_URL: `${origin}/inference`,
+      TRAILMAP_VERTEX_BASE_URL: origin, TRAILMAP_GOOGLE_AUTH_BASE_URL: origin, TRAILMAP_GOOGLE_CRM_BASE_URL: origin });
   },
 
   installCompanion: async ({ userDataDir }, use) => {

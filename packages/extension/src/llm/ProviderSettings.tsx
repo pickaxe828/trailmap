@@ -1,19 +1,22 @@
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
+import { Link } from '@astryxdesign/core/Link';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
-import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmProviderId, type KeyedProviderId, type LlmTaskGroup } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmProviderId, type GoogleCloudStatus, type KeyedProviderId, type LlmTaskGroup } from '@trailmap/shared';
 import { useEffect, useState } from 'react';
 import type { CompanionStatus, ResponseFor } from '../companion/client';
 import { onCompanionEvent, requestCompanion } from '../companion/relay';
 import { ChatGptConnection } from '../ui/ChatGptConnection';
+import { GoogleCloudConnection } from '../ui/GoogleCloudConnection';
 import {
-  COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, hasNoFirstModelFallback, isKeyedProvider,
-  keyProviderLabel, keyProvidersFor, modelOptionLabel, offeredKeyProviders, offeredProviders, pickerState,
-  providerShortName, providerStatusText, vanishedModelMessage,
+  ANTHROPIC_SIGN_IN_COPY, COMPANION_UPDATE_COPY, GOOGLE_CREDIT_CLAIM_URL, GOOGLE_CREDIT_TIP, KEY_PROVIDER_COPY,
+  VERTEX_UPDATE_COPY, hasNoFirstModelFallback, isKeyedProvider, keyProviderLabel, modelOptionLabel,
+  offeredKeyProviders, offeredProviders, pickerState, providerShortName, providerStatusText, vanishedModelMessage,
+  vertexEnableApiUrl,
 } from './providers';
 import { onModelRoutesChanged, readModelRoutes, saveModelRoute, type ModelRoutes } from './settings';
 
@@ -24,14 +27,27 @@ const TASK_HINTS: Record<LlmTaskGroup, string> = {
   notes: 'Mid-tier models balance quality, speed, and cost for notes and merge decisions.',
 };
 
+function GoogleCreditTip() {
+  return (
+    <Text type="supporting" as="p">
+      {GOOGLE_CREDIT_TIP}{' '}
+      <Link hasUnderline href={GOOGLE_CREDIT_CLAIM_URL} target="_blank" rel="noopener noreferrer">
+        Claim monthly Google Cloud credit
+      </Link>
+    </Text>
+  );
+}
+
 /** Standalone Settings section; credentials are only held in the input until sent to the companion. */
 export function ProviderSettings({ companion }: { companion: CompanionStatus }) {
   const connected = companion.state === 'connected';
   const [catalog, setCatalog] = useState<Catalog>();
   const [keyInputs, setKeyInputs] = useState<Partial<Record<KeyedProviderId, string>>>({});
   const [keySets, setKeySets] = useState<Partial<Record<KeyedProviderId, boolean>>>({});
-  const { providers: keyProviders, needsUpdate, canDeleteKeys } = offeredKeyProviders(companion);
+  const [googleStatus, setGoogleStatus] = useState<GoogleCloudStatus>();
+  const { providers: keyProviders, needsUpdate, needsVertexUpdate, canDeleteKeys, supportsVertex } = offeredKeyProviders(companion);
   const shownProviders = offeredProviders(keyProviders);
+  const otherKeyProviders = keyProviders.filter((provider) => provider !== 'vertex');
   const [routes, setRoutes] = useState<ModelRoutes>();
   const [version, refresh] = useState(0);
   const [error, setError] = useState<string>();
@@ -52,7 +68,9 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   }, []);
 
   useEffect(() => onCompanionEvent(({ name }) => {
-    if (name === 'auth.changed' || name === 'auth.completed') refresh((n) => n + 1);
+    if (name === 'auth.changed' || name === 'auth.completed' || name === 'google.changed' || name === 'google.completed') {
+      refresh((n) => n + 1);
+    }
   }), []);
 
   useEffect(() => {
@@ -61,7 +79,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
     setCatalogError(undefined);
     setKeySets({});
     if (connected) {
-      for (const provider of keyProvidersFor(canDeleteKeys)) {
+      for (const provider of keyProviders) {
         void requestCompanion('keys.status', { provider }).then(
           ({ keySet }) => { if (current) setKeySets((sets) => ({ ...sets, [provider]: keySet })); },
           () => {}, // An unavailable secret store must not hide the other provider catalogs.
@@ -79,7 +97,7 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
       setKeyInputs({});
     }
     return () => { current = false; };
-  }, [connected, version, needsUpdate]);
+  }, [connected, version, canDeleteKeys, supportsVertex]);
 
   async function saveKey(provider: KeyedProviderId) {
     const key = keyInputs[provider] ?? '';
@@ -107,6 +125,21 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
   function modelsFor(provider: LlmProviderId) {
     return (catalog?.models ?? []).flatMap((model) => 'provider' in model && model.provider === provider
       ? [{ value: model.slug, label: modelOptionLabel(model) }] : []);
+  }
+
+  function keyField(provider: KeyedProviderId) {
+    return (
+      <>
+        <TextInput label={keyProviderLabel(provider)} type="password" autoComplete="off" hasSpellCheck={false}
+          value={keyInputs[provider] ?? ''} onChange={(value) => setKeyInputs((inputs) => ({ ...inputs, [provider]: value }))} width="100%" />
+        <HStack gap={2} wrap="wrap">
+          <Button label={`Save ${providerShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
+            isDisabled={!(keyInputs[provider] ?? '').trim()} />
+          {canDeleteKeys && keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
+            clickAction={() => removeKey(provider)} />}
+        </HStack>
+      </>
+    );
   }
 
   function taskFields(group: LlmTaskGroup, title: string) {
@@ -161,28 +194,46 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
       {connected && (
         <VStack gap={2} hAlign="start">
           <ChatGptConnection />
-          {catalog && shownProviders.map((provider) => (
-            <Text as="p" key={provider}>{LLM_PROVIDER_NAMES[provider]}: {providerStatusText(catalog, provider, isKeyedProvider(provider) ? keySets[provider] : undefined)}</Text>
-          ))}
+          {supportsVertex && (
+            <VStack gap={1} hAlign="start" as="section" aria-label={`${LLM_PROVIDER_NAMES.vertex} settings`}>
+              <Heading level={3}>{LLM_PROVIDER_NAMES.vertex}</Heading>
+              <Text type="supporting" as="p">{KEY_PROVIDER_COPY.vertex.privacy}</Text>
+              <GoogleCreditTip />
+              <GoogleCloudConnection onStatusChange={setGoogleStatus} />
+              <Text type="label" as="p">Use an API key instead</Text>
+              {keyField('vertex')}
+            </VStack>
+          )}
+          {catalog && shownProviders.map((provider) => {
+            const entry = catalog.providers?.find((item) => item.provider === provider);
+            const text = providerStatusText(catalog, provider, isKeyedProvider(provider) ? keySets[provider] : undefined, googleStatus?.signedIn);
+            return (
+              <Text as="p" key={provider}>
+                {LLM_PROVIDER_NAMES[provider]}: {text}
+                {provider === 'vertex' && entry?.error === 'api_not_enabled' && entry.projectId && (
+                  <>
+                    {' · '}
+                    <Link hasUnderline href={vertexEnableApiUrl(entry.projectId)} target="_blank" rel="noopener noreferrer">
+                      Enable Vertex AI API
+                    </Link>
+                  </>
+                )}
+              </Text>
+            );
+          })}
           {catalog?.providers?.find(({ provider, error }) => provider === 'ollama' && error === 'provider_unreachable') && (
             <Text type="supporting">Start Ollama on this computer, install a local model, then refresh providers.</Text>
           )}
           {!catalog && !catalogError && <Text role="status">Checking model providers…</Text>}
           {catalogError && <Text role="alert">{catalogError}</Text>}
-          {needsUpdate && <Text role="status">{COMPANION_UPDATE_COPY}</Text>}
-          <Text type="supporting" as="p">{SUBSCRIPTION_SIGN_IN_COPY}</Text>
-          {(Object.keys(keySets).length > 0 || catalog) && keyProviders.map((provider) => (
+          {needsUpdate && <Text role="status">{needsVertexUpdate ? VERTEX_UPDATE_COPY : COMPANION_UPDATE_COPY}</Text>}
+          {(Object.keys(keySets).length > 0 || catalog) && otherKeyProviders.map((provider) => (
             <VStack key={provider} gap={1} hAlign="start" as="section" aria-label={`${LLM_PROVIDER_NAMES[provider]} settings`}>
               <Heading level={3}>{LLM_PROVIDER_NAMES[provider]}</Heading>
               <Text type="supporting" as="p">{KEY_PROVIDER_COPY[provider].privacy}</Text>
-              <TextInput label={keyProviderLabel(provider)} type="password" autoComplete="off" hasSpellCheck={false}
-                value={keyInputs[provider] ?? ''} onChange={(value) => setKeyInputs((inputs) => ({ ...inputs, [provider]: value }))} width="100%" />
-              <HStack gap={2} wrap="wrap">
-                <Button label={`Save ${providerShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
-                  isDisabled={!(keyInputs[provider] ?? '').trim()} />
-                {canDeleteKeys && keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
-                  clickAction={() => removeKey(provider)} />}
-              </HStack>
+              {provider === 'anthropic' && <Text type="supporting" as="p">{ANTHROPIC_SIGN_IN_COPY}</Text>}
+              {provider === 'gemini' && <GoogleCreditTip />}
+              {keyField(provider)}
             </VStack>
           ))}
           <Button label="Refresh providers" size="sm" onClick={() => refresh((n) => n + 1)} />

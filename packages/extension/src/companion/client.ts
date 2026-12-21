@@ -36,7 +36,7 @@ export interface Scheduler {
 
 export type CompanionStatus =
   | { state: 'connecting' }
-  | { state: 'connected'; version: string; keyedProviders?: true }
+  | { state: 'connected'; version: string; keyedProviders?: true; vertexProvider?: true }
   /** The browser could not find (or is not allowed to use) the host manifest: `trailmap-companion install` was not run. */
   | { state: 'not-installed' }
   | { state: 'disconnected'; reason?: string };
@@ -59,8 +59,13 @@ export const BACKOFF_START_MS = 1_000;
 export const BACKOFF_MAX_MS = 30_000;
 
 const HOST_MISSING = [/not found/i, /forbidden/i];
-/** Keyed providers added alongside the `keyedProviders` capability flag (all keyed providers except legacy Anthropic). */
-const NEW_KEYED_PROVIDERS: ReadonlySet<unknown> = new Set(KeyedProviderId.options.filter((provider) => provider !== 'anthropic'));
+/** Keyed providers added alongside the `keyedProviders` capability flag (all keyed providers except legacy Anthropic and Vertex AI). */
+const NEW_KEYED_PROVIDERS: ReadonlySet<unknown> = new Set(
+  KeyedProviderId.options.filter((provider) => provider !== 'anthropic' && provider !== 'vertex'),
+);
+const GOOGLE_CLOUD_VERBS: ReadonlySet<CompanionRequestType> = new Set([
+  'google.signIn', 'google.status', 'google.projects', 'google.setProject', 'google.signOut',
+]);
 
 const defaultScheduler: Scheduler = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -89,6 +94,7 @@ export class CompanionClient {
   private modelAudit = false;
   private modelProviders = false;
   private keyedProviders = false;
+  private vertexProvider = false;
   private readonly statusListeners = new Set<(status: CompanionStatus) => void>();
   private readonly eventListeners = new Set<(event: CompanionEvent) => void>();
 
@@ -159,10 +165,19 @@ export class CompanionClient {
       throw new CompanionRequestError('not_connected', 'Update the companion before requesting AI notes.');
     }
     if (type === 'llm.complete' && 'provider' in payload && payload.provider) {
+      if (payload.provider === 'vertex' && !this.vertexProvider) {
+        throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
+      }
       if ((payload.provider !== 'chatgpt' && !this.modelProviders)
         || (NEW_KEYED_PROVIDERS.has(payload.provider) && !this.keyedProviders)) {
         throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
       }
+    }
+    if (GOOGLE_CLOUD_VERBS.has(type) && !this.vertexProvider) {
+      throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
+    }
+    if ((type === 'keys.set' || type === 'keys.status' || type === 'keys.delete') && 'provider' in payload && payload.provider === 'vertex' && !this.vertexProvider) {
+      throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
     }
     if (type === 'keys.delete' && !this.keyedProviders) {
       throw new CompanionRequestError('not_connected', 'Update the companion before removing saved API keys.');
@@ -214,7 +229,13 @@ export class CompanionClient {
       this.modelAudit = result.modelAudit === true;
       this.modelProviders = result.modelProviders === true;
       this.keyedProviders = result.keyedProviders === true;
-      this.setStatus({ state: 'connected', version: result.version, ...(this.keyedProviders ? { keyedProviders: true as const } : {}) });
+      this.vertexProvider = result.vertexProvider === true;
+      this.setStatus({
+        state: 'connected',
+        version: result.version,
+        ...(this.keyedProviders ? { keyedProviders: true as const } : {}),
+        ...(this.vertexProvider ? { vertexProvider: true as const } : {}),
+      });
       const waiters = this.readyWaiters;
       this.readyWaiters = [];
       for (const w of waiters) w.resolve();

@@ -7,7 +7,9 @@ export const COMPANION_EVENT = 'trailmap.companion.event';
 
 // Only the listed Native Messaging verbs can be relayed by a page.
 const pageVerbs = [
-  'companion.hello', 'auth.signIn', 'auth.status', 'auth.signOut', 'keys.set', 'keys.status', 'keys.delete', 'llm.models', 'vault.setFolder',
+  'companion.hello', 'auth.signIn', 'auth.status', 'auth.signOut',
+  'google.signIn', 'google.status', 'google.projects', 'google.setProject', 'google.signOut',
+  'keys.set', 'keys.status', 'keys.delete', 'llm.models', 'vault.setFolder',
 ] as const satisfies readonly CompanionRequestType[];
 export const CompanionRelayRequest = z.object({
   type: z.literal(COMPANION_RELAY),

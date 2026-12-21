@@ -29,11 +29,15 @@ export function modelFailureMessage(code: RequestErrorCode, provider?: LlmProvid
   switch (code) {
     case 'usage_unavailable': return provider === 'chatgpt' ? 'ChatGPT plan usage is temporarily unavailable.' : `${name} is temporarily unavailable.`;
     case 'usage_limit_exceeded': return 'The ChatGPT plan limit was reached.';
-    case 'not_signed_in': return 'Sign in with ChatGPT to use your plan.';
+    case 'not_signed_in': return provider === 'vertex' ? 'Sign in with Google Cloud to continue.' : 'Sign in with ChatGPT to use your plan.';
     case 'plan_usage_not_granted': return 'Enable ChatGPT plan usage to continue.';
     case 'not_eligible': return 'This ChatGPT account cannot use plan usage.';
+    case 'project_required': return 'Choose a Google Cloud project in Settings.';
+    case 'api_not_enabled': return 'Enable the Vertex AI API in your Google Cloud project.';
+    case 'region_not_supported': return 'Gemini API is not available in your region. Use Gemini platform (Vertex AI) instead.';
     case 'api_key_missing': {
       if (!provider) return 'Save an API key in Settings.';
+      if (provider === 'vertex') return 'Sign in with Google Cloud or save a Gemini platform (Vertex AI) API key in Settings.';
       const short = providerShortName(provider);
       return `Save ${/^[AEIOU]/.test(short) ? 'an' : 'a'} ${short} API key in Settings.`;
     }
