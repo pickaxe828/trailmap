@@ -1,10 +1,18 @@
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
-import { LlmOutput, type ErrorDetails, type LlmCompletion, type LlmErrorCode, type LlmModel } from '@trailmap/shared';
+import { LlmOutput, type ErrorDetails, type KeyedProviderId, type LlmCompletion, type LlmErrorCode, type LlmModel, type LlmTaskGroup } from '@trailmap/shared';
+
+export const ANTHROPIC_KEY_ACCOUNT = 'anthropic.api-key';
+
+/** Each key lives in its own secret-store account. Anthropic keeps its original account name (no migration). */
+export function keyAccount(provider: KeyedProviderId): string {
+  return provider === 'anthropic' ? ANTHROPIC_KEY_ACCOUNT : `${provider}.api-key`;
+}
 
 export interface LlmProvider {
   complete(request: LlmCompletion): Promise<LlmOutput>;
   models(): Promise<LlmModel[]>;
+  resolveDefault?(models: readonly LlmModel[], group: LlmTaskGroup): LlmModel | undefined;
 }
 
 type FailureReason = 'http_status' | 'auth_unavailable' | 'not_signed_in' | 'network_error' | 'deadline' | 'catalog_unavailable'

@@ -5,11 +5,16 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
-import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmProviderId, type LlmTaskGroup } from '@trailmap/shared';
+import { ANTHROPIC_DEFAULT_MODELS, LLM_PROVIDER_NAMES, LlmProviderId, type KeyedProviderId, type LlmTaskGroup } from '@trailmap/shared';
 import { useEffect, useState } from 'react';
 import type { CompanionStatus, ResponseFor } from '../companion/client';
 import { onCompanionEvent, requestCompanion } from '../companion/relay';
 import { ChatGptConnection } from '../ui/ChatGptConnection';
+import {
+  COMPANION_UPDATE_COPY, KEY_PROVIDER_COPY, SUBSCRIPTION_SIGN_IN_COPY, hasNoFirstModelFallback, isKeyedProvider,
+  keyProviderLabel, keyProvidersFor, modelOptionLabel, offeredKeyProviders, offeredProviders, pickerState,
+  providerShortName, providerStatusText, vanishedModelMessage,
+} from './providers';
 import { onModelRoutesChanged, readModelRoutes, saveModelRoute, type ModelRoutes } from './settings';
 
 type Catalog = ResponseFor<'llm.models'>;
@@ -19,34 +24,14 @@ const TASK_HINTS: Record<LlmTaskGroup, string> = {
   notes: 'Mid-tier models balance quality, speed, and cost for notes and merge decisions.',
 };
 
-function statusText(catalog: Catalog, provider: LlmProviderId, keySet: boolean | undefined) {
-  const status = catalog.providers?.find((entry) => entry.provider === provider);
-  if (provider === 'anthropic' && keySet === false) return 'No key saved';
-  switch (status?.error) {
-    case 'not_signed_in': return 'Not signed in';
-    case 'plan_usage_not_granted': return 'Plan usage off';
-    case 'not_eligible': return 'Account not eligible';
-    case 'api_key_missing': return 'No key saved';
-    case 'invalid_api_key': return 'Key saved · not accepted';
-    case 'provider_rate_limited': return 'Rate limited · try again later';
-    case 'provider_quota_exceeded': return 'Check billing or spend limits';
-    case 'provider_unreachable': return 'Not reachable';
-    case 'usage_limit_exceeded': return 'Plan usage limit reached';
-    case undefined:
-      if (status) return catalog.models.some((model) => 'provider' in model && model.provider === provider)
-        ? (provider === 'anthropic' ? 'Connected · key saved' : 'Connected')
-        : 'Connected · no models available';
-      return 'Unavailable';
-    default: return 'Unavailable';
-  }
-}
-
 /** Standalone Settings section; credentials are only held in the input until sent to the companion. */
 export function ProviderSettings({ companion }: { companion: CompanionStatus }) {
   const connected = companion.state === 'connected';
   const [catalog, setCatalog] = useState<Catalog>();
-  const [key, setKey] = useState('');
-  const [keySet, setKeySet] = useState<boolean>();
+  const [keyInputs, setKeyInputs] = useState<Partial<Record<KeyedProviderId, string>>>({});
+  const [keySets, setKeySets] = useState<Partial<Record<KeyedProviderId, boolean>>>({});
+  const { providers: keyProviders, needsUpdate, canDeleteKeys } = offeredKeyProviders(companion);
+  const shownProviders = offeredProviders(keyProviders);
   const [routes, setRoutes] = useState<ModelRoutes>();
   const [version, refresh] = useState(0);
   const [error, setError] = useState<string>();
@@ -74,12 +59,14 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
     let current = true;
     setCatalog(undefined);
     setCatalogError(undefined);
-    setKeySet(undefined);
+    setKeySets({});
     if (connected) {
-      void requestCompanion('keys.status', { provider: 'anthropic' }).then(
-        ({ keySet }) => { if (current) setKeySet(keySet); },
-        () => {}, // An unavailable secret store must not hide the other provider catalogs.
-      );
+      for (const provider of keyProvidersFor(canDeleteKeys)) {
+        void requestCompanion('keys.status', { provider }).then(
+          ({ keySet }) => { if (current) setKeySets((sets) => ({ ...sets, [provider]: keySet })); },
+          () => {}, // An unavailable secret store must not hide the other provider catalogs.
+        );
+      }
       void requestCompanion('llm.models', {}).then(
         (result) => {
           if (!current) return;
@@ -89,39 +76,54 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
         () => { if (current) setCatalogError('Could not check model providers. Refresh or update the companion.'); },
       );
     } else {
-      setKey('');
+      setKeyInputs({});
     }
     return () => { current = false; };
-  }, [connected, version]);
+  }, [connected, version, needsUpdate]);
 
-  async function saveKey() {
+  async function saveKey(provider: KeyedProviderId) {
+    const key = keyInputs[provider] ?? '';
     setError(undefined);
-    setKey('');
+    setKeyInputs((inputs) => ({ ...inputs, [provider]: '' }));
     try {
-      await requestCompanion('keys.set', { provider: 'anthropic', key });
+      await requestCompanion('keys.set', { provider, key });
       refresh((n) => n + 1);
     } catch {
-      setError('Could not save the Anthropic API key. Check the key and the companion connection.');
+      setError(`Could not save the ${keyProviderLabel(provider)}. Check the key and the companion connection.`);
+    }
+  }
+
+  async function removeKey(provider: KeyedProviderId) {
+    if (!canDeleteKeys) return;
+    setError(undefined);
+    try {
+      await requestCompanion('keys.delete', { provider });
+      refresh((n) => n + 1);
+    } catch {
+      setError(`Could not remove the ${keyProviderLabel(provider)}. Check the companion connection.`);
     }
   }
 
   function modelsFor(provider: LlmProviderId) {
     return (catalog?.models ?? []).flatMap((model) => 'provider' in model && model.provider === provider
-      ? [{ value: model.slug, label: model.displayName }] : []);
+      ? [{ value: model.slug, label: modelOptionLabel(model) }] : []);
   }
 
   function taskFields(group: LlmTaskGroup, title: string) {
     if (!routes) return null;
     const route = routes[group];
     const models = modelsFor(route.provider);
-    const choices = LlmProviderId.options.map((provider) => ({ value: provider, label: LLM_PROVIDER_NAMES[provider],
+    const choices = shownProviders.map((provider) => ({ value: provider, label: LLM_PROVIDER_NAMES[provider],
       disabled: provider !== 'chatgpt' && provider !== route.provider && modelsFor(provider).length === 0 }));
-    const missing = route.model && !models.some(({ value }) => value === route.model) ? route.model : undefined;
-    const defaults = catalog?.providers?.find(({ provider }) => provider === route.provider)?.defaultModels;
-    // Older companions used the first listed ChatGPT model. Ollama still does.
-    const defaultSlug = defaults?.[group] ?? (route.provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group] : models[0]?.value);
-    const defaultName = models.find(({ value }) => value === defaultSlug)?.label ?? defaultSlug;
-    const automatic = { value: '', label: defaultName ? `Default: ${defaultName}` : 'Automatic (no model available)' };
+    const providerStatus = catalog?.providers?.find(({ provider }) => provider === route.provider);
+    const catalogErrored = Boolean(providerStatus?.error);
+    const defaults = providerStatus?.defaultModels;
+    const state = pickerState({ provider: route.provider, group, models, route, defaults, catalogErrored });
+    const missing = state.kind === 'vanished' ? state.model : undefined;
+    // The "automatic" option always describes what an unset model would resolve to, even while one is chosen.
+    const unset = pickerState({ provider: route.provider, group, models, route: {}, defaults, catalogErrored });
+    const automatic = { value: '', label: unset.kind === 'default' ? `Default: ${unset.label}`
+      : unset.kind === 'needs-choice' ? 'Choose a model' : 'Automatic (no model available)' };
     const save = (provider: LlmProviderId, model?: string) => {
       setError(undefined);
       void saveModelRoute(group, { provider, model }).catch(() => setError('Could not save the model choice.'));
@@ -131,15 +133,22 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
         <Heading level={3}>{title}</Heading>
         <Selector label={`${title} provider`} options={choices} value={route.provider} onChange={(value) => {
           const provider = LlmProviderId.parse(value);
-          if (provider === 'chatgpt') return save(provider);
+          if (provider === 'chatgpt' || hasNoFirstModelFallback(provider)) return save(provider);
           const available = modelsFor(provider);
           const preferred = provider === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS[group] : undefined;
           save(provider, available.find(({ value }) => value === preferred)?.value ?? available[0]?.value);
         }} />
+        {state.kind === 'needs-choice' && <Text as="p" role="status">{LLM_PROVIDER_NAMES[route.provider]} has no default model. Choose one to use it for {title.toLowerCase()}.</Text>}
+        {state.kind === 'vanished' && <Text as="p" role="alert">{vanishedModelMessage(route.provider, state.model)}</Text>}
         <Selector label={`${title} model`} description={TASK_HINTS[group]} value={route.model ?? ''} hasSearch={models.length > 8}
-          options={[automatic, ...(missing ? [{ value: missing, label: `${missing} (unavailable)`, disabled: true }] : []), ...models]}
+          options={[
+            automatic,
+            ...(missing ? [{ value: missing, label: `${missing} (unavailable)`, disabled: true }]
+              : route.model && catalogErrored ? [{ value: route.model, label: route.model, disabled: true }] : []),
+            ...models,
+          ]}
           onChange={(model) => save(route.provider, model || undefined)} />
-        {route.model && defaultName && <Text as="p" type="supporting">{automatic.label}</Text>}
+        {route.model && state.kind === 'chosen' && unset.kind === 'default' && <Text as="p" type="supporting">{automatic.label}</Text>}
       </VStack>
     );
   }
@@ -152,22 +161,31 @@ export function ProviderSettings({ companion }: { companion: CompanionStatus }) 
       {connected && (
         <VStack gap={2} hAlign="start">
           <ChatGptConnection />
-          {catalog && LlmProviderId.options.map((provider) => (
-            <Text as="p" key={provider}>{LLM_PROVIDER_NAMES[provider]}: {statusText(catalog, provider, keySet)}</Text>
+          {catalog && shownProviders.map((provider) => (
+            <Text as="p" key={provider}>{LLM_PROVIDER_NAMES[provider]}: {providerStatusText(catalog, provider, isKeyedProvider(provider) ? keySets[provider] : undefined)}</Text>
           ))}
           {catalog?.providers?.find(({ provider, error }) => provider === 'ollama' && error === 'provider_unreachable') && (
             <Text type="supporting">Start Ollama on this computer, install a local model, then refresh providers.</Text>
           )}
           {!catalog && !catalogError && <Text role="status">Checking model providers…</Text>}
           {catalogError && <Text role="alert">{catalogError}</Text>}
-          {(keySet !== undefined || catalog) && (
-            <TextInput label="Anthropic API key" type="password" autoComplete="off" hasSpellCheck={false}
-              value={key} onChange={setKey} width="100%" />
-          )}
-          <HStack gap={2} wrap="wrap">
-            {(keySet !== undefined || catalog) && <Button label="Save API key" size="sm" clickAction={saveKey} isDisabled={!key.trim()} />}
-            <Button label="Refresh providers" size="sm" onClick={() => refresh((n) => n + 1)} />
-          </HStack>
+          {needsUpdate && <Text role="status">{COMPANION_UPDATE_COPY}</Text>}
+          <Text type="supporting" as="p">{SUBSCRIPTION_SIGN_IN_COPY}</Text>
+          {(Object.keys(keySets).length > 0 || catalog) && keyProviders.map((provider) => (
+            <VStack key={provider} gap={1} hAlign="start" as="section" aria-label={`${LLM_PROVIDER_NAMES[provider]} settings`}>
+              <Heading level={3}>{LLM_PROVIDER_NAMES[provider]}</Heading>
+              <Text type="supporting" as="p">{KEY_PROVIDER_COPY[provider].privacy}</Text>
+              <TextInput label={keyProviderLabel(provider)} type="password" autoComplete="off" hasSpellCheck={false}
+                value={keyInputs[provider] ?? ''} onChange={(value) => setKeyInputs((inputs) => ({ ...inputs, [provider]: value }))} width="100%" />
+              <HStack gap={2} wrap="wrap">
+                <Button label={`Save ${providerShortName(provider)} key`} variant="secondary" size="sm" clickAction={() => saveKey(provider)}
+                  isDisabled={!(keyInputs[provider] ?? '').trim()} />
+                {canDeleteKeys && keySets[provider] && <Button label={`Remove ${providerShortName(provider)} key`} variant="destructive" size="sm"
+                  clickAction={() => removeKey(provider)} />}
+              </HStack>
+            </VStack>
+          ))}
+          <Button label="Refresh providers" size="sm" onClick={() => refresh((n) => n + 1)} />
         </VStack>
       )}
       {connected && catalog && taskFields('extraction', 'Extraction')}

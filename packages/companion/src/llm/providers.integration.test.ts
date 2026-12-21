@@ -7,6 +7,7 @@ import { handleMessage, type CompanionContext } from '../handle';
 import { FileSecretStore } from '../secrets';
 
 const fakeKey = 'fixture-only-anthropic-key';
+const NEW_PROVIDERS_MISSING_KEY = (['openrouter', 'gemini', 'opencode'] as const).map((provider) => ({ provider, error: 'api_key_missing' }));
 const logs: string[] = [];
 let dir: string;
 let ctx: CompanionContext;
@@ -106,6 +107,7 @@ test('isolates unavailable catalogs and maps upstream errors without echoing pro
       const catalog = await send('llm.models');
       expect(catalog).toMatchObject({ models: [{ provider: 'ollama', slug: 'local:latest' }], providers: [
         { provider: 'chatgpt', error: 'not_signed_in' }, { provider: 'anthropic', error: 'invalid_api_key' }, { provider: 'ollama' },
+        ...NEW_PROVIDERS_MISSING_KEY,
       ] });
       const invalidKey = await completion('anthropic');
       expect(invalidKey).toMatchObject({ type: 'error', code: 'invalid_api_key' });
@@ -129,6 +131,7 @@ test('an unsaved Anthropic key is distinct from a rejected key', async () => {
     expect(await send('keys.status', { provider: 'anthropic' })).toMatchObject({ keySet: false });
     expect(await send('llm.models')).toMatchObject({ providers: [
       { provider: 'chatgpt', error: 'not_signed_in' }, { provider: 'anthropic', error: 'api_key_missing' }, { provider: 'ollama' },
+      ...NEW_PROVIDERS_MISSING_KEY,
     ] });
     expect(await completion('anthropic')).toMatchObject({ type: 'error', code: 'api_key_missing' });
   });

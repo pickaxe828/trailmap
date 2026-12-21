@@ -55,6 +55,45 @@ test('a companion that predates provider selection cannot silently send Ollama p
   expect(transport.latest.sent).toEqual([{ type: 'companion.hello', id: 'id1' }]);
 });
 
+test('a companion without keyedProviders refuses openrouter, gemini and opencode routes without sending text', async () => {
+  client.start();
+  transport.latest.receive({ type: 'companion.hello', id: 'id1', version: '9.9.9', modelAudit: true, modelProviders: true });
+  const replies = (['openrouter', 'gemini', 'opencode'] as const).map((provider) => client.request('llm.complete', {
+    provider, task: 'page_enrichment', auditId: crypto.randomUUID(), input: 'Page text', instructions: 'Summarize.',
+    schema: {}, schemaName: 'page_enrichment',
+  }));
+  client.stop(); // Settle any incorrectly forwarded requests too, so this test does not wait for a timer.
+  for (const reply of replies) {
+    await expect(reply).rejects.toMatchObject({ code: 'not_connected', message: expect.stringContaining('Update the companion') });
+  }
+  expect(transport.latest.sent).toEqual([{ type: 'companion.hello', id: 'id1' }]);
+});
+
+test('a companion without keyedProviders refuses keys.delete (including Anthropic) and new keyed-provider key verbs without sending', async () => {
+  client.start();
+  transport.latest.receive({ type: 'companion.hello', id: 'id1', version: '9.9.9', modelAudit: true, modelProviders: true });
+  const replies = [
+    ...(['anthropic', 'gemini'] as const).map((provider) => client.request('keys.delete', { provider })),
+    ...(['openrouter', 'gemini', 'opencode'] as const).map((provider) => client.request('keys.set', { provider, key: 'fixture-key' })),
+    ...(['openrouter', 'gemini', 'opencode'] as const).map((provider) => client.request('keys.status', { provider })),
+  ];
+  client.stop();
+  for (const reply of replies) {
+    await expect(reply).rejects.toMatchObject({ code: 'not_connected', message: expect.stringContaining('Update the companion') });
+  }
+  expect(transport.latest.sent).toEqual([{ type: 'companion.hello', id: 'id1' }]);
+});
+
+test('a companion with keyedProviders allows keys.delete', async () => {
+  client.start();
+  transport.latest.receive({ type: 'companion.hello', id: 'id1', version: '9.9.9', modelAudit: true, modelProviders: true, keyedProviders: true });
+  const reply = client.request('keys.delete', { provider: 'anthropic' });
+  const id = transport.latest.lastId;
+  expect(transport.latest.sent.at(-1)).toEqual({ type: 'keys.delete', id, provider: 'anthropic' });
+  transport.latest.receive({ type: 'keys.delete', id, keySet: false });
+  expect(await reply).toEqual({ type: 'keys.delete', id, keySet: false });
+});
+
 test('request() sends a typed request and resolves with the matching response', async () => {
   connect();
   const reply = client.request('companion.hello', {});

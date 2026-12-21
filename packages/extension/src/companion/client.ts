@@ -11,6 +11,7 @@ import {
   CompanionEvent,
   CompanionResponse,
   ErrorDetails,
+  KeyedProviderId,
   LLM_REQUEST_TIMEOUT_MS,
   VAULT_PICKER_TIMEOUT_MS,
   type CompanionRequest,
@@ -35,7 +36,7 @@ export interface Scheduler {
 
 export type CompanionStatus =
   | { state: 'connecting' }
-  | { state: 'connected'; version: string }
+  | { state: 'connected'; version: string; keyedProviders?: true }
   /** The browser could not find (or is not allowed to use) the host manifest: `trailmap-companion install` was not run. */
   | { state: 'not-installed' }
   | { state: 'disconnected'; reason?: string };
@@ -58,6 +59,8 @@ export const BACKOFF_START_MS = 1_000;
 export const BACKOFF_MAX_MS = 30_000;
 
 const HOST_MISSING = [/not found/i, /forbidden/i];
+/** Keyed providers added alongside the `keyedProviders` capability flag (all keyed providers except legacy Anthropic). */
+const NEW_KEYED_PROVIDERS: ReadonlySet<unknown> = new Set(KeyedProviderId.options.filter((provider) => provider !== 'anthropic'));
 
 const defaultScheduler: Scheduler = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -85,6 +88,7 @@ export class CompanionClient {
   private _status: CompanionStatus = { state: 'disconnected' };
   private modelAudit = false;
   private modelProviders = false;
+  private keyedProviders = false;
   private readonly statusListeners = new Set<(status: CompanionStatus) => void>();
   private readonly eventListeners = new Set<(event: CompanionEvent) => void>();
 
@@ -154,7 +158,16 @@ export class CompanionClient {
     if (type === 'llm.complete' && 'auditId' in payload && !this.supportsModelAudit) {
       throw new CompanionRequestError('not_connected', 'Update the companion before requesting AI notes.');
     }
-    if (type === 'llm.complete' && 'provider' in payload && payload.provider && payload.provider !== 'chatgpt' && !this.modelProviders) {
+    if (type === 'llm.complete' && 'provider' in payload && payload.provider) {
+      if ((payload.provider !== 'chatgpt' && !this.modelProviders)
+        || (NEW_KEYED_PROVIDERS.has(payload.provider) && !this.keyedProviders)) {
+        throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
+      }
+    }
+    if (type === 'keys.delete' && !this.keyedProviders) {
+      throw new CompanionRequestError('not_connected', 'Update the companion before removing saved API keys.');
+    }
+    if ((type === 'keys.set' || type === 'keys.status') && 'provider' in payload && NEW_KEYED_PROVIDERS.has(payload.provider) && !this.keyedProviders) {
       throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
     }
     const response = await this.send({ type, ...payload } as Omit<CompanionRequest, 'id'>);
@@ -200,7 +213,8 @@ export class CompanionClient {
       this.failures = 0;
       this.modelAudit = result.modelAudit === true;
       this.modelProviders = result.modelProviders === true;
-      this.setStatus({ state: 'connected', version: result.version });
+      this.keyedProviders = result.keyedProviders === true;
+      this.setStatus({ state: 'connected', version: result.version, ...(this.keyedProviders ? { keyedProviders: true as const } : {}) });
       const waiters = this.readyWaiters;
       this.readyWaiters = [];
       for (const w of waiters) w.resolve();
