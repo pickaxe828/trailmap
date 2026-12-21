@@ -86,9 +86,8 @@ export function providerStatusText(
   googleSignedIn?: boolean,
 ): string {
   const keyed = isKeyedProvider(provider);
-  const usesKeyOnly = keyed && !(provider === 'vertex' && googleSignedIn);
   const status = catalog.providers?.find((entry) => entry.provider === provider);
-  if (usesKeyOnly && provider !== 'vertex' && keySet === false) return 'No key saved';
+  if (keyed && provider !== 'vertex' && keySet === false) return 'No key saved';
   switch (status?.error) {
     case 'not_signed_in': return 'Not signed in';
     case 'project_required': return 'Signed in · choose a project';
@@ -107,9 +106,15 @@ export function providerStatusText(
     case 'provider_unreachable': return 'Not reachable';
     case 'usage_limit_exceeded': return 'Plan usage limit reached';
     case undefined:
-      if (status) return catalog.models.some((model) => 'provider' in model && model.provider === provider)
-        ? (usesKeyOnly ? 'Connected · key saved' : 'Connected')
-        : 'Connected · no models available';
+      if (status) {
+        if (!catalog.models.some((model) => 'provider' in model && model.provider === provider)) {
+          return 'Connected · no models available';
+        }
+        if (provider === 'vertex') {
+          return googleSignedIn === false && keySet === true ? 'Connected · key saved' : 'Connected';
+        }
+        return keyed ? 'Connected · key saved' : 'Connected';
+      }
       return 'Unavailable';
     default: return 'Unavailable';
   }

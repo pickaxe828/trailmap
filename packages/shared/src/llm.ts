@@ -82,11 +82,15 @@ export const LlmModel = z.object({
 });
 export type LlmModel = z.infer<typeof LlmModel>;
 
+/** Google Cloud project IDs: 6–30 lowercase letters, digits or hyphens, starting with a letter and ending with a letter or digit. */
+export const GoogleProjectId = z.string().trim().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/);
+export type GoogleProjectId = z.infer<typeof GoogleProjectId>;
+
 export const ProviderModel = LlmModel.extend({ provider: LlmProviderId });
 export const ProviderCatalogStatus = z.object({
   provider: LlmProviderId,
   error: LlmErrorCode.or(z.literal('internal')).optional(),
-  projectId: z.string().optional(),
+  projectId: GoogleProjectId.optional(),
   defaultModels: z.object({ extraction: LlmModel.shape.slug.optional(), notes: LlmModel.shape.slug.optional() }).optional(),
 });
 

@@ -501,8 +501,83 @@ test('error mapping covers API not enabled (with project), billing, permission, 
   ctx.env.TRAILMAP_VERTEX_BASE_URL = 'http://127.0.0.1:1';
   expect(await completeVertex()).toMatchObject({ type: 'error', code: 'provider_unreachable' });
 
-  // Secret hygiene check across every failure log line.
+  // Non-billing 400 FAILED_PRECONDITION maps to provider_rejected, not provider_quota_exceeded.
+  await withVertex(() => Response.json({
+    error: { code: 400, status: 'FAILED_PRECONDITION', message: 'Requested feature is not available' },
+  }, { status: 400 }), async () => {
+    expect(await completeVertex()).toMatchObject({ type: 'error', code: 'provider_rejected' });
+  });
+
+  // API-key mode: 401 and 403 map to invalid_api_key and never leak the key, instructions, or input into logs.
+  await send('google.signOut');
+  await send('keys.set', { provider: 'vertex', key: FAKE_VERTEX_KEY });
+  for (const status of [401, 403] as const) {
+    await withVertex(() => Response.json({
+      error: { code: status, status: status === 401 ? 'UNAUTHENTICATED' : 'PERMISSION_DENIED', message: `Bad key ${FAKE_VERTEX_KEY}` },
+    }, { status }), async () => {
+      expect(await completeVertex()).toMatchObject({ type: 'error', code: 'invalid_api_key' });
+    });
+  }
+
+  // Secret hygiene check across every failure log line (both OAuth and API-key modes).
   const combinedLogs = logs.join('\n');
   expect(combinedLogs).toContain('provider=vertex');
+  expect(combinedLogs).toContain('code=invalid_api_key');
   expect(combinedLogs).not.toMatch(/google-access|google-refresh|AQ\.fixture|cloud-user@example|CRDT|takeaways/);
+});
+
+test('expired or revoked OAuth session never silently falls back to a saved API key until explicit sign-out', async () => {
+  await send('keys.set', { provider: 'vertex', key: FAKE_VERTEX_KEY });
+  await completeSignIn();
+  await send('google.setProject', { projectId: 'trailmap-prod-1' });
+
+  // Expire token and make refresh fail with invalid_grant.
+  nowMs = FIXED_NOW + 3_700_000;
+  mock.behavior.refreshError = 'invalid_grant';
+  await withVertex(() => { throw new Error('must not fall back to API key'); }, async (seen) => {
+    expect(await completeVertex()).toMatchObject({ type: 'error', code: 'not_signed_in' });
+    // Consecutive request MUST also fail with not_signed_in, never falling through to the saved API key.
+    expect(await completeVertex()).toMatchObject({ type: 'error', code: 'not_signed_in' });
+    expect(await send('llm.models')).toMatchObject({
+      providers: expect.arrayContaining([{ provider: 'vertex', error: 'not_signed_in' }]),
+    });
+    expect(seen).toEqual([]);
+  });
+  expect(await send('google.status')).toMatchObject({ signedIn: false, sessionExpired: true, email: null, projectId: null });
+
+  // Explicit sign-out removes the Google account record, re-enabling the saved API key.
+  expect(await send('google.signOut')).toEqual({ type: 'google.signOut', id: 'test', revocationConfirmed: true });
+  expect(await send('google.status')).toMatchObject({ signedIn: false, email: null, projectId: null });
+  await withVertex(() => vertexReply(validText), async (seen) => {
+    expect(await completeVertex()).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(seen[0]!.apiKey).toBe(FAKE_VERTEX_KEY);
+  });
+});
+
+test('HTTP 401 from Vertex AI in OAuth mode refreshes once and recovers, or invalidates the session without key fallback', async () => {
+  await send('keys.set', { provider: 'vertex', key: FAKE_VERTEX_KEY });
+  await completeSignIn();
+  await send('google.setProject', { projectId: 'trailmap-prod-1' });
+
+  // Case 1: first request gets 401 on stale access token -> forces refresh -> retries and succeeds.
+  await withVertex((entry) => {
+    if (entry.auth === 'Bearer google-access-0') {
+      return Response.json({ error: { code: 401, status: 'UNAUTHENTICATED', message: 'Token revoked' } }, { status: 401 });
+    }
+    return vertexReply(validText);
+  }, async (seen) => {
+    expect(await completeVertex()).toMatchObject({ type: 'llm.complete', output: JSON.parse(validText) });
+    expect(seen).toHaveLength(2);
+    expect(seen[0]!.auth).toBe('Bearer google-access-0');
+    expect(seen[1]!.auth).toBe('Bearer google-access-1');
+    expect(seen.every((entry) => entry.apiKey === null)).toBe(true);
+  });
+
+  // Case 2: Vertex keeps returning 401 even after refresh -> invalidates session so google.status matches not_signed_in, with zero key fallback.
+  await withVertex(() => Response.json({ error: { code: 401, status: 'UNAUTHENTICATED', message: 'Still rejected' } }, { status: 401 }), async (seen) => {
+    expect(await completeVertex()).toMatchObject({ type: 'error', code: 'not_signed_in' });
+    expect(seen).toHaveLength(2);
+    expect(seen.every((entry) => entry.apiKey === null)).toBe(true);
+  });
+  expect(await send('google.status')).toMatchObject({ signedIn: false, sessionExpired: true });
 });

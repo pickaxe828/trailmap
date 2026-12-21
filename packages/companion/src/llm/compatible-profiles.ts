@@ -35,13 +35,13 @@ export interface CompatibleProfile {
 const Entry = z.looseObject({ id: z.string() });
 const OpenRouterEntry = z.looseObject({
   id: z.string(),
-  name: z.string().nullish(),
+  name: z.string().optional(),
   supported_parameters: z.array(z.unknown()).optional(),
   architecture: z.looseObject({ output_modalities: z.array(z.unknown()).optional() }).optional(),
 });
 const OpenCodeEntry = z.looseObject({
   id: z.string(),
-  name: z.string().nullish(),
+  name: z.string().optional(),
   type: z.string().optional(),
   api: z.looseObject({ 'chat-completions': z.unknown().optional() }).optional(),
   modalities: z.looseObject({ output: z.array(z.unknown()).optional() }).optional(),
@@ -79,7 +79,7 @@ const openrouter: CompatibleProfile = {
     const { id, name, supported_parameters, architecture } = parsed.data;
     if (!supported_parameters?.includes('structured_outputs')) return [];
     if (!architecture?.output_modalities?.includes('text')) return [];
-    return model(id, name ?? undefined);
+    return model(id, name);
   }),
   // Never ask OpenRouter to route to an upstream that may store or train on the prompt, or ignore the schema.
   extraBody: { provider: { data_collection: 'deny', require_parameters: true } },
@@ -146,7 +146,7 @@ const opencode: CompatibleProfile = {
     const price = cost?.text?.input?.price;
     if (typeof price !== 'number' || price <= 0) return [];
     const structuredOutput = capabilities?.structured_output === true ? undefined : false;
-    return model(id, name ?? undefined, structuredOutput);
+    return model(id, name, structuredOutput);
   }),
   jsonObjectMode: false,
   catalogStructuredOutput: true,

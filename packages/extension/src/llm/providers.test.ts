@@ -60,6 +60,10 @@ test('status wording covers every keyed provider, Gemini region refusal, and Ver
   expect(providerStatusText(catalog([{ provider: 'vertex' }], [{ provider: 'vertex', slug: 'gemini-3.5-flash-lite', displayName: 'gemini-3.5-flash-lite' }]),
     'vertex', false, true)).toBe('Connected');
   expect(providerStatusText(catalog([{ provider: 'vertex' }], [{ provider: 'vertex', slug: 'gemini-3.5-flash-lite', displayName: 'gemini-3.5-flash-lite' }]),
+    'vertex', true, true)).toBe('Connected');
+  expect(providerStatusText(catalog([{ provider: 'vertex' }], [{ provider: 'vertex', slug: 'gemini-3.5-flash-lite', displayName: 'gemini-3.5-flash-lite' }]),
+    'vertex', false, undefined)).toBe('Connected');
+  expect(providerStatusText(catalog([{ provider: 'vertex' }], [{ provider: 'vertex', slug: 'gemini-3.5-flash-lite', displayName: 'gemini-3.5-flash-lite' }]),
     'vertex', true, false)).toBe('Connected · key saved');
   expect(vertexEnableApiUrl('my-proj-1')).toBe('https://console.cloud.google.com/apis/api/aiplatform.googleapis.com/overview?project=my-proj-1');
 });

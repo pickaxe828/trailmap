@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { ErrorCode, GoogleCloudStatus, GoogleProject, GoogleProjectId } from '@trailmap/shared';
+import { GoogleProjectId, type ErrorCode, type GoogleCloudStatus, type GoogleProject } from '@trailmap/shared';
 import { z } from 'zod';
 import type { CompanionContext } from '../handle';
 import { resolveGoogleOAuthClient, type GoogleOAuthClientConfig } from './google-client';
@@ -21,7 +21,7 @@ const sessionSchema = z.object({
 const accountSchema = z.object({
   subject: z.string(),
   email: z.string().nullable(),
-  projectId: z.string().nullable(),
+  projectId: GoogleProjectId.nullable(),
   session: sessionSchema.optional(),
 });
 type Account = z.infer<typeof accountSchema>;
@@ -82,19 +82,25 @@ export class GoogleCloudAuth {
 
   async status(): Promise<GoogleCloudStatus> {
     const account = await this.safeReadAccount();
+    const sessionExpired = Boolean(account && !account.session);
     return {
       configured: this.isConfigured(),
       signedIn: Boolean(account?.session),
+      ...(sessionExpired ? { sessionExpired: true } : {}),
       email: account?.session ? account.email : null,
       projectId: account?.session ? account.projectId : null,
       signingIn: this.attempt !== undefined,
     };
   }
 
-  async hasSession(): Promise<boolean> {
+  /**
+   * True while the user is signed in OR had an active sign-in whose session expired/revoked
+   * without explicit sign-out. Prevents automatic fallback to a saved API key on auth failure.
+   */
+  async usesGoogleAccount(): Promise<boolean> {
     if (this.signOutFlight) return false;
     const account = await this.safeReadAccount();
-    return Boolean(account?.session);
+    return account !== null;
   }
 
   signIn(): Promise<string> {
@@ -187,9 +193,7 @@ export class GoogleCloudAuth {
       const account = await this.safeReadAccount();
       const tokenToRevoke = account?.session?.refreshToken ?? account?.session?.accessToken;
       const confirmed = !tokenToRevoke || await this.oauth.revoke(tokenToRevoke);
-      if (account?.session || account?.projectId) {
-        await this.writeAccount({ ...account, projectId: null, session: undefined });
-      }
+      if (account) await this.ctx.secrets.delete(ACCOUNT_KEY);
       this.ctx.emit?.({ type: 'event', name: 'google.changed' });
       return confirmed;
     }).finally(() => {
@@ -212,19 +216,39 @@ export class GoogleCloudAuth {
     return this.tokenFlight;
   }
 
+  /** Called after an upstream HTTP 401 on an OAuth access token: forces one refresh (or clears session if refresh fails). */
+  forceRefreshCredentials(rejectedToken: string): Promise<{ token: string; projectId: string | null }> {
+    if (this.signOutFlight) return Promise.reject(new GoogleAuthError('auth_required', 'Google Cloud sign-out is in progress.'));
+    this.tokenFlight ??= this.exclusive(() => this.freshCredentials(rejectedToken))
+      .then((creds) => {
+        if (this.signOutFlight) throw new GoogleAuthError('auth_required', 'Google Cloud sign-out is in progress.');
+        return creds;
+      })
+      .finally(() => {
+        this.tokenFlight = undefined;
+      });
+    return this.tokenFlight;
+  }
+
+  /** Invalidates the active session after a second 401 while keeping the account record so a saved API key is not billed silently. */
+  invalidateSession(): Promise<void> {
+    return this.clearSessionOnInvalidGrant();
+  }
+
   close(): void {
     this.closed = true;
     if (this.attempt) this.endAttempt(this.attempt);
   }
 
-  private async freshCredentials(): Promise<{ token: string; projectId: string | null }> {
+  private async freshCredentials(rejectedToken?: string): Promise<{ token: string; projectId: string | null }> {
     const account = await this.safeReadAccount();
     const session = account?.session;
     if (!session) throw new GoogleAuthError('auth_required', 'Sign in with Google Cloud to continue.');
-    if (session.expiresAt - this.now() > REFRESH_MARGIN_MS) {
+    const rejected = rejectedToken !== undefined && session.accessToken === rejectedToken;
+    if (!rejected && session.expiresAt - this.now() > REFRESH_MARGIN_MS) {
       return { token: session.accessToken, projectId: account.projectId };
     }
-    if (!session.refreshToken && session.expiresAt > this.now()) {
+    if (!rejected && !session.refreshToken && session.expiresAt > this.now()) {
       return { token: session.accessToken, projectId: account.projectId };
     }
     if (!session.refreshToken) return this.requireSignIn(account);

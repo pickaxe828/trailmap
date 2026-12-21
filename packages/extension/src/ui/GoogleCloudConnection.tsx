@@ -129,14 +129,27 @@ export function GoogleCloudConnection({ onStatusChange }: { onStatusChange?: (st
       {status && !status.configured && !status.signedIn && (
         <Text type="supporting" as="p">Sign in with Google Cloud isn’t set up in this build. Use an API key below instead.</Text>
       )}
+      {status?.sessionExpired && !status.signedIn && (
+        <Text role="status" type="supporting">
+          Your Google Cloud session ended. Sign in again, or disconnect Google Cloud to use a saved API key.
+        </Text>
+      )}
       {status?.configured && !status.signedIn && (
-        <Button
-          label="Sign in with Google Cloud"
-          variant="primary"
-          size="sm"
-          clickAction={signIn}
-          isLoading={status.signingIn}
-        />
+        <HStack gap={2} wrap="wrap">
+          <Button
+            label="Sign in with Google Cloud"
+            variant="primary"
+            size="sm"
+            clickAction={signIn}
+            isLoading={status.signingIn}
+          />
+          {status.sessionExpired && (
+            <Button label="Disconnect Google Cloud" variant="secondary" size="sm" clickAction={signOut} />
+          )}
+        </HStack>
+      )}
+      {status && !status.configured && status.sessionExpired && !status.signedIn && (
+        <Button label="Disconnect Google Cloud" variant="secondary" size="sm" clickAction={signOut} />
       )}
       {status?.signingIn && <Text role="status" type="supporting">Finish signing in in the Google tab.</Text>}
       {status?.signedIn && <Text role="status">{signedInSummary}</Text>}

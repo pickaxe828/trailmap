@@ -94,7 +94,7 @@ export class GoogleOAuth {
       code_challenge: params.challenge,
       code_challenge_method: 'S256',
       access_type: 'offline',
-      prompt: 'consent',
+      prompt: params.email ? 'consent' : 'select_account consent',
     }).toString();
     if (params.email) url.searchParams.set('login_hint', params.email);
     return url.href;

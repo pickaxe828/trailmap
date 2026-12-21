@@ -11,7 +11,7 @@
  * The protocol carries account status, never ChatGPT credentials.
  */
 import { z } from 'zod';
-import { KeyedProviderId, LlmCompletion, LlmErrorCode, LlmModel, LlmOutput, ModelAttemptResult, ModelDispatch, ProviderCatalogStatus, ProviderModel } from './llm';
+import { GoogleProjectId, KeyedProviderId, LlmCompletion, LlmErrorCode, LlmModel, LlmOutput, ModelAttemptResult, ModelDispatch, ProviderCatalogStatus, ProviderModel } from './llm';
 
 /** The Native Messaging host name, shared by the install manifest and `chrome.runtime.connectNative`. */
 export const NATIVE_HOST_NAME = 'com.trailmap.companion';
@@ -19,10 +19,6 @@ export const NATIVE_HOST_NAME = 'com.trailmap.companion';
 export const VaultFolder = z.object({ id: z.string(), path: z.string() });
 export type VaultFolder = z.infer<typeof VaultFolder>;
 export const VAULT_PICKER_TIMEOUT_MS = 130_000;
-
-/** Google Cloud project IDs: 6–30 lowercase letters, digits or hyphens, starting with a letter and ending with a letter or digit. */
-export const GoogleProjectId = z.string().trim().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/);
-export type GoogleProjectId = z.infer<typeof GoogleProjectId>;
 
 export const GoogleProject = z.object({
   projectId: GoogleProjectId,
@@ -33,8 +29,9 @@ export type GoogleProject = z.infer<typeof GoogleProject>;
 export const GoogleCloudStatus = z.object({
   configured: z.boolean(),
   signedIn: z.boolean(),
+  sessionExpired: z.boolean().optional(),
   email: z.string().nullable(),
-  projectId: z.string().nullable(),
+  projectId: GoogleProjectId.nullable(),
   signingIn: z.boolean(),
 });
 export type GoogleCloudStatus = z.infer<typeof GoogleCloudStatus>;
@@ -86,7 +83,7 @@ export type ErrorCode = z.infer<typeof ErrorCode>;
 export const ErrorDetails = z.object({
   retryAfterMs: z.number().int().positive().optional(),
   requestId: z.string().optional(),
-  projectId: z.string().optional(),
+  projectId: GoogleProjectId.optional(),
 });
 export type ErrorDetails = z.infer<typeof ErrorDetails>;
 

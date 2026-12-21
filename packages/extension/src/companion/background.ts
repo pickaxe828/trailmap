@@ -68,7 +68,9 @@ export function startCompanion(router: PageRouter): void {
     },
     invalid: malformed,
     forbidden: ({ request }) => request.type === 'vault.setFolder' ? malformed()
-      : { ok: false, code: 'invalid_message', message: 'API keys can only be managed from Settings.' },
+      : request.type.startsWith('google.')
+        ? { ok: false, code: 'invalid_message', message: 'Google Cloud sign-in can only be managed from Settings.' }
+        : { ok: false, code: 'invalid_message', message: 'API keys can only be managed from Settings.' },
     onError: (error) => ({
       ok: false,
       code: error instanceof CompanionRequestError ? error.code : 'internal',

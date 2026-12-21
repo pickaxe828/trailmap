@@ -67,6 +67,14 @@ const GOOGLE_CLOUD_VERBS: ReadonlySet<CompanionRequestType> = new Set([
   'google.signIn', 'google.status', 'google.projects', 'google.setProject', 'google.signOut',
 ]);
 
+function requiresVertex(type: CompanionRequestType, payload: Record<string, unknown>): boolean {
+  if (GOOGLE_CLOUD_VERBS.has(type)) return true;
+  if (type === 'llm.complete' || type === 'keys.set' || type === 'keys.status' || type === 'keys.delete') {
+    return payload.provider === 'vertex';
+  }
+  return false;
+}
+
 const defaultScheduler: Scheduler = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -164,20 +172,14 @@ export class CompanionClient {
     if (type === 'llm.complete' && 'auditId' in payload && !this.supportsModelAudit) {
       throw new CompanionRequestError('not_connected', 'Update the companion before requesting AI notes.');
     }
+    if (requiresVertex(type, payload as Record<string, unknown>) && !this.vertexProvider) {
+      throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
+    }
     if (type === 'llm.complete' && 'provider' in payload && payload.provider) {
-      if (payload.provider === 'vertex' && !this.vertexProvider) {
-        throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
-      }
       if ((payload.provider !== 'chatgpt' && !this.modelProviders)
         || (NEW_KEYED_PROVIDERS.has(payload.provider) && !this.keyedProviders)) {
         throw new CompanionRequestError('not_connected', 'Update the companion before using the selected model provider.');
       }
-    }
-    if (GOOGLE_CLOUD_VERBS.has(type) && !this.vertexProvider) {
-      throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
-    }
-    if ((type === 'keys.set' || type === 'keys.status' || type === 'keys.delete') && 'provider' in payload && payload.provider === 'vertex' && !this.vertexProvider) {
-      throw new CompanionRequestError('not_connected', 'Update the companion before using Gemini platform (Vertex AI).');
     }
     if (type === 'keys.delete' && !this.keyedProviders) {
       throw new CompanionRequestError('not_connected', 'Update the companion before removing saved API keys.');

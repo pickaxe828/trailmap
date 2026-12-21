@@ -33,6 +33,7 @@ export const VERTEX_KEY_MODELS: readonly LlmModel[] = [
 const VERTEX_PROBE_MODEL = VERTEX_KEY_MODELS[0]!.slug;
 
 class SchemaRejected extends LlmFailure {}
+class OAuthUnauthorized extends LlmFailure {}
 
 const ErrorInfo = z.looseObject({
   '@type': z.string().optional(),
@@ -128,9 +129,9 @@ function parseGoogleError(body: unknown): ParsedGoogleError {
     const svc = info.data.metadata?.service;
     if (typeof svc === 'string') service ??= svc;
     const consumer = info.data.metadata?.consumer;
-    if (typeof consumer === 'string') {
-      const match = /^projects\/([a-z][a-z0-9-]{4,28}[a-z0-9])$/.exec(consumer);
-      if (match?.[1] && GoogleProjectId.safeParse(match[1]).success) consumerProject ??= match[1];
+    if (typeof consumer === 'string' && consumer.startsWith('projects/')) {
+      const parsedId = GoogleProjectId.safeParse(consumer.slice('projects/'.length));
+      if (parsedId.success) consumerProject ??= parsedId.data;
     }
   }
   return { message: err.message ?? '', status: err.status, reason, service, consumerProject };
@@ -165,14 +166,13 @@ function mapVertexError(
   if (
     status === 402
     || (status === 403 && error.reason === 'BILLING_DISABLED')
-    || (status === 400 && error.status === 'FAILED_PRECONDITION')
     || ((status === 400 || status === 403) && /billing/i.test(error.message))
   ) {
     return new LlmFailure('provider_quota_exceeded', `Check billing for ${label}.`);
   }
   if (status === 401 || (status === 400 && /valid API key/i.test(error.message))) {
     return cred.mode === 'oauth'
-      ? new LlmFailure('not_signed_in', 'Your Google Cloud session ended. Sign in again in Trailmap Settings.')
+      ? new OAuthUnauthorized('not_signed_in', 'Your Google Cloud session ended. Sign in again in Trailmap Settings.')
       : new LlmFailure('invalid_api_key', `${label} did not accept the saved API key.`);
   }
   if (status === 403) {
@@ -217,23 +217,41 @@ export function vertexProvider(ctx: CompanionContext): LlmProvider {
   const account = keyAccount('vertex');
   const google = getGoogleCloudAuth(ctx);
 
+  function mapGoogleAuthFailure(error: unknown): never {
+    if (error instanceof GoogleAuthError) {
+      if (error.code === 'auth_required') {
+        throw new LlmFailure('not_signed_in', error.message).diagnose('not_signed_in', error.status);
+      }
+      throw new LlmFailure('usage_unavailable', error.message).diagnose('auth_unavailable', error.status);
+    }
+    throw new LlmFailure('usage_unavailable', 'Could not read Google Cloud credentials.').diagnose('auth_unavailable');
+  }
+
+  async function refreshOAuthOrInvalidate(failedToken: string): Promise<Extract<Credential, { mode: 'oauth' }>> {
+    let creds: { token: string; projectId: string | null };
+    try {
+      creds = await google.forceRefreshCredentials(failedToken);
+    } catch (error) {
+      mapGoogleAuthFailure(error);
+    }
+    if (!creds.projectId) {
+      throw new LlmFailure('project_required', 'Choose a Google Cloud project in Trailmap Settings.');
+    }
+    return { mode: 'oauth', token: creds.token, projectId: creds.projectId };
+  }
+
   /**
-   * Credential precedence: while signed in to Google Cloud, OAuth is always used and any saved API key
-   * is ignored. A failing signed-in lookup or request never falls back to the API key.
+   * Credential precedence: while signed in to Google Cloud (or after an expired/revoked session
+   * before explicit sign-out), OAuth is always used and any saved API key is ignored.
+   * A failing signed-in lookup or request never falls back to the API key.
    */
   async function resolveCredential(): Promise<Credential> {
-    if (await google.hasSession()) {
+    if (await google.usesGoogleAccount()) {
       let creds: { token: string; projectId: string | null };
       try {
         creds = await google.getCredentials();
       } catch (error) {
-        if (error instanceof GoogleAuthError) {
-          if (error.code === 'auth_required') {
-            throw new LlmFailure('not_signed_in', error.message).diagnose('not_signed_in', error.status);
-          }
-          throw new LlmFailure('usage_unavailable', error.message).diagnose('auth_unavailable', error.status);
-        }
-        throw new LlmFailure('usage_unavailable', 'Could not read Google Cloud credentials.').diagnose('auth_unavailable');
+        mapGoogleAuthFailure(error);
       }
       if (!creds.projectId) {
         throw new LlmFailure('project_required', 'Choose a Google Cloud project in Trailmap Settings.');
@@ -248,7 +266,7 @@ export function vertexProvider(ctx: CompanionContext): LlmProvider {
     throw new LlmFailure('api_key_missing', 'Save a Gemini platform (Vertex AI) API key in Trailmap Settings.');
   }
 
-  async function catalog(cred: Credential): Promise<LlmModel[]> {
+  async function catalog(cred: Credential, retriedAuth = false): Promise<LlmModel[]> {
     const state = cacheState(ctx);
     const version = state.version;
     const cacheKey = credentialCacheKey(base, cred);
@@ -273,36 +291,44 @@ export function vertexProvider(ctx: CompanionContext): LlmProvider {
 
     const unique = new Map<string, LlmModel>();
     let pageToken: string | undefined;
-    for (let page = 0; page < MAX_MODEL_PAGES; page += 1) {
-      const url = new URL(`${base}/v1beta1/publishers/google/models`);
-      url.searchParams.set('pageSize', '100');
-      if (pageToken) url.searchParams.set('pageToken', pageToken);
-      const { body, status } = await requestJson(
-        label,
-        url.href,
-        {
-          signal,
-          headers: {
-            authorization: `Bearer ${cred.token}`,
-            'x-goog-user-project': cred.projectId,
+    try {
+      for (let page = 0; page < MAX_MODEL_PAGES; page += 1) {
+        const url = new URL(`${base}/v1beta1/publishers/google/models`);
+        url.searchParams.set('pageSize', '100');
+        if (pageToken) url.searchParams.set('pageToken', pageToken);
+        const { body, status } = await requestJson(
+          label,
+          url.href,
+          {
+            signal,
+            headers: {
+              authorization: `Bearer ${cred.token}`,
+              'x-goog-user-project': cred.projectId,
+            },
           },
-        },
-        (res, errBody) => mapVertexError(res.status, errBody, res.headers.get('retry-after'), cred, now()),
-      );
-      const parsed = PublisherModelsResponse.safeParse(body);
-      if (!parsed.success) {
-        throw new LlmFailure('usage_unavailable', `${label} did not return a model catalog.`).diagnose('catalog_unavailable', status);
+          (res, errBody) => mapVertexError(res.status, errBody, res.headers.get('retry-after'), cred, now()),
+        );
+        const parsed = PublisherModelsResponse.safeParse(body);
+        if (!parsed.success) {
+          throw new LlmFailure('usage_unavailable', `${label} did not return a model catalog.`).diagnose('catalog_unavailable', status);
+        }
+        for (const entry of parsed.data.publisherModels ?? []) {
+          const name = entry.name;
+          if (!name || !name.startsWith('publishers/google/models/')) continue;
+          const slug = name.slice('publishers/google/models/'.length);
+          if (!isGeminiTextModel(slug)) continue;
+          const model = LlmModel.safeParse({ slug, displayName: slug });
+          if (model.success) unique.set(model.data.slug, model.data);
+        }
+        pageToken = parsed.data.nextPageToken;
+        if (!pageToken) break;
       }
-      for (const entry of parsed.data.publisherModels ?? []) {
-        const name = entry.name;
-        if (!name || !name.startsWith('publishers/google/models/')) continue;
-        const slug = name.slice('publishers/google/models/'.length);
-        if (!isGeminiTextModel(slug)) continue;
-        const model = LlmModel.safeParse({ slug, displayName: slug });
-        if (model.success) unique.set(model.data.slug, model.data);
+    } catch (error) {
+      if (error instanceof OAuthUnauthorized) {
+        if (!retriedAuth) return catalog(await refreshOAuthOrInvalidate(cred.token), true);
+        await google.invalidateSession();
       }
-      pageToken = parsed.data.nextPageToken;
-      if (!pageToken) break;
+      throw error;
     }
     const models = [...unique.values()];
     if (state.version === version) state.entry = { cacheKey, models };
@@ -320,7 +346,7 @@ export function vertexProvider(ctx: CompanionContext): LlmProvider {
     models: async () => catalog(await resolveCredential()),
     resolveDefault: resolveGeminiDefault,
     async complete(request: LlmCompletion) {
-      const cred = await resolveCredential();
+      let cred = await resolveCredential();
       const validate = outputValidator(request.schema);
       const model = request.model ?? resolveGeminiDefault(await cachedCatalog(cred), llmTaskGroup(request.task))?.slug;
       if (!model) throw new LlmFailure('model_not_found', `Choose a model in Settings for ${label}.`);
@@ -328,19 +354,19 @@ export function vertexProvider(ctx: CompanionContext): LlmProvider {
       const timeoutSignal = ctx.timeoutSignal ?? ((ms: number) => AbortSignal.timeout(ms));
       const input = [{ role: 'user' as const, content: request.input }];
       const { $schema: _dialect, ...plainSchema } = request.schema;
-      const endpoint = cred.mode === 'oauth'
-        ? `${base}/v1/projects/${encodeURIComponent(cred.projectId)}/locations/global/publishers/google/models/${encodeURIComponent(model)}:generateContent`
-        : `${base}/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent`;
-      const authHeaders: Record<string, string> = cred.mode === 'oauth'
-        ? { authorization: `Bearer ${cred.token}` }
-        : { 'x-goog-api-key': cred.key };
 
-      const infer = (instructions: string, mode: 'schema' | 'plain') => runDispatch(
-        ctx, request.auditId, { provider: label, model, instructions, input }, async () => {
-          const generationConfig = mode === 'schema'
-            ? { responseMimeType: 'application/json', responseJsonSchema: decoderSchema(request.schema) }
-            : { responseMimeType: 'application/json' };
-          const { body, status } = await requestJson(
+      const sendGenerate = async (instructions: string, mode: 'schema' | 'plain', retriedAuth = false): Promise<{ body: unknown; status: number }> => {
+        const endpoint = cred.mode === 'oauth'
+          ? `${base}/v1/projects/${encodeURIComponent(cred.projectId)}/locations/global/publishers/google/models/${encodeURIComponent(model)}:generateContent`
+          : `${base}/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent`;
+        const authHeaders: Record<string, string> = cred.mode === 'oauth'
+          ? { authorization: `Bearer ${cred.token}` }
+          : { 'x-goog-api-key': cred.key };
+        const generationConfig = mode === 'schema'
+          ? { responseMimeType: 'application/json', responseJsonSchema: decoderSchema(request.schema) }
+          : { responseMimeType: 'application/json' };
+        try {
+          return await requestJson(
             label,
             endpoint,
             {
@@ -355,6 +381,21 @@ export function vertexProvider(ctx: CompanionContext): LlmProvider {
             },
             (res, errBody) => mapVertexError(res.status, errBody, res.headers.get('retry-after'), cred, now(), mode === 'schema'),
           );
+        } catch (error) {
+          if (error instanceof OAuthUnauthorized && cred.mode === 'oauth') {
+            if (!retriedAuth) {
+              cred = await refreshOAuthOrInvalidate(cred.token);
+              return sendGenerate(instructions, mode, true);
+            }
+            await google.invalidateSession();
+          }
+          throw error;
+        }
+      };
+
+      const infer = (instructions: string, mode: 'schema' | 'plain') => runDispatch(
+        ctx, request.auditId, { provider: label, model, instructions, input }, async () => {
+          const { body, status } = await sendGenerate(instructions, mode);
           const reply = extractReply(body);
           const output = reply.finish === 'STOP' && reply.text !== undefined && reply.text.length > 0 && reply.text.length <= MAX_REPLY_CHARS
             ? validate(reply.text) : undefined;
