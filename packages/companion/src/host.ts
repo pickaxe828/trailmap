@@ -5,6 +5,7 @@
  */
 import { chunkMessage, type CompanionEvent, type CompanionResponse, type ModelAttemptResult } from '@trailmap/shared';
 import { disposeChatGptAuth } from './auth/auth';
+import { disposeGoogleCloudAuth } from './auth/google';
 import { FrameDecoder, FrameTooLargeError, encodeFrame } from './framing';
 import { COMPANION_VERSION, handleFrame, type CompanionContext } from './handle';
 
@@ -75,5 +76,6 @@ export async function runHost(
   } finally {
     for (const resolve of dispatches.values()) resolve(false);
     disposeChatGptAuth(context);
+    disposeGoogleCloudAuth(context);
   }
 }

@@ -5,14 +5,17 @@ import { ollamaProvider } from './ollama';
 import { openAiProvider } from './openai';
 import { geminiProvider, invalidateCompatibleCache, openCodeProvider, openRouterProvider } from './openai-compatible';
 import { LlmFailure } from './provider';
+import { invalidateVertexCache, vertexProvider } from './vertex';
 
 export function invalidateProviderCache(ctx: CompanionContext, provider: KeyedProviderId) {
-  invalidateCompatibleCache(ctx, provider);
+  if (provider === 'vertex') invalidateVertexCache(ctx);
+  else invalidateCompatibleCache(ctx, provider);
 }
 
 const providers = {
   chatgpt: openAiProvider, anthropic: anthropicProvider, ollama: ollamaProvider,
   openrouter: openRouterProvider, gemini: geminiProvider, opencode: openCodeProvider,
+  vertex: vertexProvider,
 };
 
 export async function complete(ctx: CompanionContext, request: LlmCompletion) {
@@ -42,7 +45,15 @@ export async function modelCatalog(ctx: CompanionContext) {
       const status = defaultModels ? { provider, defaultModels } : { provider };
       return { status, models: models.map((model) => ({ ...model, provider })) };
     } catch (error) {
-      return { status: { provider, error: error instanceof LlmFailure ? error.code : 'internal' as const }, models: [] };
+      const failure = error instanceof LlmFailure ? error : undefined;
+      return {
+        status: {
+          provider,
+          error: failure ? failure.code : 'internal' as const,
+          ...(failure?.details.projectId ? { projectId: failure.details.projectId } : {}),
+        },
+        models: [],
+      };
     }
   }));
   return { models: catalogs.flatMap((catalog) => catalog.models), providers: catalogs.map(({ status }) => status) };

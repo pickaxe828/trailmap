@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LlmModel, type LlmTaskGroup } from '@trailmap/shared';
-import { resolveGeminiDefault } from './gemini-default';
+import { isGeminiTextModel, resolveGeminiDefault } from './gemini-default';
 import { LlmFailure } from './provider';
 
 /** What the three keyed providers put in an error body: `{error}`, `[{error}]` (Gemini) or `{type:"error",error}` (OpenCode). */
@@ -108,8 +108,6 @@ const openrouter: CompatibleProfile = {
   },
 };
 
-const GEMINI_NOT_TEXT = /embedding|tts|image|live|transcribe|omni|robotics|decision|nano-banana|veo|lyria|genie|native-audio|computer-use/;
-
 const gemini: CompatibleProfile = {
   id: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', baseUrlEnv: 'TRAILMAP_GEMINI_BASE_URL',
   missingKey: 'Save a Gemini API key in Trailmap Settings.',
@@ -117,13 +115,16 @@ const gemini: CompatibleProfile = {
   // The OpenAI-shaped list has no capability fields, so text generation is decided by id.
   mapCatalog: (entries) => entries.flatMap((entry) => {
     const id = Entry.safeParse(entry).data?.id.replace(/^models\//, '');
-    return id && id.startsWith('gemini-') && !GEMINI_NOT_TEXT.test(id) ? model(id) : [];
+    return id && isGeminiTextModel(id) ? model(id) : [];
   }),
   resolveDefault: resolveGeminiDefault,
   jsonObjectMode: false,
   schemaRejectionStatuses: [],
   mapError({ status, error, retryAfterMs }) {
     if (status === 400 && /valid API key/i.test(error.message)) return new LlmFailure('invalid_api_key', 'Gemini did not accept the saved API key.');
+    if (status === 400 && /user location is not supported/i.test(error.message)) {
+      return new LlmFailure('region_not_supported', 'Gemini API is not available in your region. Use Gemini platform (Vertex AI) instead.');
+    }
     if (status === 400 && error.status === 'FAILED_PRECONDITION') return new LlmFailure('provider_quota_exceeded', 'Check billing for your Gemini API key.');
     // Google does not document Retry-After on 429s: wait a minute rather than hammering the quota.
     if (status === 429) return new LlmFailure('provider_rate_limited', 'Gemini is rate limiting requests. Try again later.', { retryAfterMs: retryAfterMs ?? 60_000 });

@@ -11,7 +11,7 @@
  * The protocol carries account status, never ChatGPT credentials.
  */
 import { z } from 'zod';
-import { KeyedProviderId, LlmCompletion, LlmErrorCode, LlmModel, LlmOutput, ModelAttemptResult, ModelDispatch, ProviderCatalogStatus, ProviderModel } from './llm';
+import { GoogleProjectId, KeyedProviderId, LlmCompletion, LlmErrorCode, LlmModel, LlmOutput, ModelAttemptResult, ModelDispatch, ProviderCatalogStatus, ProviderModel } from './llm';
 
 /** The Native Messaging host name, shared by the install manifest and `chrome.runtime.connectNative`. */
 export const NATIVE_HOST_NAME = 'com.trailmap.companion';
@@ -20,11 +20,32 @@ export const VaultFolder = z.object({ id: z.string(), path: z.string() });
 export type VaultFolder = z.infer<typeof VaultFolder>;
 export const VAULT_PICKER_TIMEOUT_MS = 130_000;
 
+export const GoogleProject = z.object({
+  projectId: GoogleProjectId,
+  displayName: z.string().min(1),
+});
+export type GoogleProject = z.infer<typeof GoogleProject>;
+
+export const GoogleCloudStatus = z.object({
+  configured: z.boolean(),
+  signedIn: z.boolean(),
+  sessionExpired: z.boolean().optional(),
+  email: z.string().nullable(),
+  projectId: GoogleProjectId.nullable(),
+  signingIn: z.boolean(),
+});
+export type GoogleCloudStatus = z.infer<typeof GoogleCloudStatus>;
+
 export const CompanionRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('companion.hello'), id: z.string() }),
   z.object({ type: z.literal('auth.signIn'), id: z.string() }),
   z.object({ type: z.literal('auth.status'), id: z.string() }),
   z.object({ type: z.literal('auth.signOut'), id: z.string() }),
+  z.object({ type: z.literal('google.signIn'), id: z.string() }),
+  z.object({ type: z.literal('google.status'), id: z.string() }),
+  z.object({ type: z.literal('google.projects'), id: z.string() }),
+  z.object({ type: z.literal('google.setProject'), id: z.string(), projectId: GoogleProjectId }),
+  z.object({ type: z.literal('google.signOut'), id: z.string() }),
   z.object({ type: z.literal('keys.set'), id: z.string(), provider: KeyedProviderId, key: z.string().trim().min(1).max(512).regex(/^[!-~]+$/) }),
   z.object({ type: z.literal('keys.status'), id: z.string(), provider: KeyedProviderId }),
   z.object({ type: z.literal('keys.delete'), id: z.string(), provider: KeyedProviderId }),
@@ -62,6 +83,7 @@ export type ErrorCode = z.infer<typeof ErrorCode>;
 export const ErrorDetails = z.object({
   retryAfterMs: z.number().int().positive().optional(),
   requestId: z.string().optional(),
+  projectId: GoogleProjectId.optional(),
 });
 export type ErrorDetails = z.infer<typeof ErrorDetails>;
 
@@ -97,10 +119,19 @@ export const ChatGptStatus = z.object({
 export type ChatGptStatus = z.infer<typeof ChatGptStatus>;
 
 export const CompanionResponse = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('companion.hello'), id: z.string(), version: z.string(), modelAudit: z.literal(true).optional(), modelProviders: z.literal(true).optional(), keyedProviders: z.literal(true).optional() }),
+  z.object({
+    type: z.literal('companion.hello'), id: z.string(), version: z.string(),
+    modelAudit: z.literal(true).optional(), modelProviders: z.literal(true).optional(),
+    keyedProviders: z.literal(true).optional(), vertexProvider: z.literal(true).optional(),
+  }),
   z.object({ type: z.literal('auth.signIn'), id: z.string(), url: z.url() }),
   ChatGptStatus.extend({ type: z.literal('auth.status'), id: z.string() }),
   z.object({ type: z.literal('auth.signOut'), id: z.string(), revocationConfirmed: z.boolean() }),
+  z.object({ type: z.literal('google.signIn'), id: z.string(), url: z.url() }),
+  GoogleCloudStatus.extend({ type: z.literal('google.status'), id: z.string() }),
+  z.object({ type: z.literal('google.projects'), id: z.string(), projects: z.array(GoogleProject) }),
+  z.object({ type: z.literal('google.setProject'), id: z.string(), projectId: GoogleProjectId }),
+  z.object({ type: z.literal('google.signOut'), id: z.string(), revocationConfirmed: z.boolean() }),
   z.object({ type: z.literal('keys.set'), id: z.string(), keySet: z.boolean() }),
   z.object({ type: z.literal('keys.status'), id: z.string(), keySet: z.boolean() }),
   z.object({ type: z.literal('keys.delete'), id: z.string(), keySet: z.literal(false) }),
@@ -120,6 +151,9 @@ export const CompanionEvent = z.discriminatedUnion('name', [
   z.object({ type: z.literal('event'), name: z.literal('auth.completed') }),
   z.object({ type: z.literal('event'), name: z.literal('auth.changed') }),
   z.object({ type: z.literal('event'), name: z.literal('auth.failed'), message: z.string() }),
+  z.object({ type: z.literal('event'), name: z.literal('google.completed') }),
+  z.object({ type: z.literal('event'), name: z.literal('google.changed') }),
+  z.object({ type: z.literal('event'), name: z.literal('google.failed'), message: z.string() }),
   ModelDispatch.extend({ type: z.literal('event'), name: z.literal('llm.dispatch'), auditId: z.uuid(), id: z.uuid() }),
   z.object({ type: z.literal('event'), name: z.literal('llm.dispatchFinished'), auditId: z.uuid(), id: z.uuid(), result: ModelAttemptResult }),
   /** Sent just before the companion exits on an error it cannot recover from. */

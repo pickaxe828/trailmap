@@ -16,20 +16,24 @@ export const LlmErrorCode = z.enum([
   'provider_unreachable',
   'provider_quota_exceeded',
   'model_not_found',
+  'api_not_enabled',
+  'region_not_supported',
+  'project_required',
 ]);
 export type LlmErrorCode = z.infer<typeof LlmErrorCode>;
 
 export const LlmOutput = z.json();
 export type LlmOutput = z.infer<typeof LlmOutput>;
 
-export const LlmProviderId = z.enum(['chatgpt', 'anthropic', 'ollama', 'openrouter', 'gemini', 'opencode']);
+export const LlmProviderId = z.enum(['chatgpt', 'anthropic', 'ollama', 'openrouter', 'gemini', 'opencode', 'vertex']);
 export type LlmProviderId = z.infer<typeof LlmProviderId>;
 export const LLM_PROVIDER_NAMES: Record<LlmProviderId, string> = {
   chatgpt: 'ChatGPT plan', anthropic: 'Anthropic', ollama: 'Ollama', openrouter: 'OpenRouter', gemini: 'Gemini API', opencode: 'OpenCode',
+  vertex: 'Gemini platform (Vertex AI)',
 };
 
-/** Providers that need an API key saved in the companion's secret store. */
-export const KeyedProviderId = z.enum(['anthropic', 'openrouter', 'gemini', 'opencode']);
+/** Providers that accept an API key saved in the companion's secret store. */
+export const KeyedProviderId = z.enum(['anthropic', 'openrouter', 'gemini', 'opencode', 'vertex']);
 export type KeyedProviderId = z.infer<typeof KeyedProviderId>;
 
 export type LlmTaskGroup = 'extraction' | 'notes';
@@ -78,10 +82,15 @@ export const LlmModel = z.object({
 });
 export type LlmModel = z.infer<typeof LlmModel>;
 
+/** Google Cloud project IDs: 6–30 lowercase letters, digits or hyphens, starting with a letter and ending with a letter or digit. */
+export const GoogleProjectId = z.string().trim().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/);
+export type GoogleProjectId = z.infer<typeof GoogleProjectId>;
+
 export const ProviderModel = LlmModel.extend({ provider: LlmProviderId });
 export const ProviderCatalogStatus = z.object({
   provider: LlmProviderId,
   error: LlmErrorCode.or(z.literal('internal')).optional(),
+  projectId: GoogleProjectId.optional(),
   defaultModels: z.object({ extraction: LlmModel.shape.slug.optional(), notes: LlmModel.shape.slug.optional() }).optional(),
 });
 

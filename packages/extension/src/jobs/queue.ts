@@ -134,7 +134,7 @@ export class JobQueue {
       if ('error' in attempt) {
         const at = this.now();
         const code = attempt.error instanceof CompanionRequestError ? attempt.error.code : 'internal';
-        const change = failure(job, attempt.error, usesChatGptPlan ? hold : undefined, at);
+        const change = failure(job, attempt.error, usesChatGptPlan ? hold : undefined, at, usesChatGptPlan);
         const lastError = { code, at, attempts: (job.lastError?.attempts ?? job.failures) + 1, ...(route ? { provider: route.provider } : {}) };
         await jobs.update(job.id, { ...change.job, lastError, ...(route ? { lastProvider: route.provider, lastAttemptAt: at } : {}), lease: undefined });
         if (change.hold) await queueHolds.put(change.hold);
@@ -163,10 +163,11 @@ export class JobQueue {
   }
 }
 
-function failure(job: Job, error: unknown, hold: QueueHold | undefined, now: number): JobChange {
+function failure(job: Job, error: unknown, hold: QueueHold | undefined, now: number, usesChatGptPlan: boolean): JobChange {
   const code = error instanceof CompanionRequestError ? error.code : undefined;
   switch (code) {
     case 'usage_limit_exceeded': {
+      if (!usesChatGptPlan) return { job: { status: 'failed' } };
       const probes = hold?.reason === 'usage_limit_exceeded' ? hold.probes + 1 : 0;
       const retryAt = now + Math.min(MAX_LIMIT_PROBE_MS, FIRST_LIMIT_PROBE_MS * 2 ** probes);
       return { job: { status: 'pending' }, hold: { id: 'ai', reason: code, retryAt, probes } };
@@ -174,7 +175,9 @@ function failure(job: Job, error: unknown, hold: QueueHold | undefined, now: num
     case 'not_eligible':
     case 'not_signed_in':
     case 'plan_usage_not_granted':
-      return { job: { status: 'pending' }, hold: { id: 'ai', reason: code } };
+      return usesChatGptPlan
+        ? { job: { status: 'pending' }, hold: { id: 'ai', reason: code } }
+        : { job: { status: 'failed' } };
     case 'not_connected':
     case 'usage_unavailable':
     case 'provider_unreachable':

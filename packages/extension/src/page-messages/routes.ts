@@ -65,6 +65,9 @@ export const pageRequests = {
   }),
   relay: definePageRequest({
     type: COMPANION_RELAY, schema: CompanionRelayRequest, pages: setupPages, allowMissingFrame: true,
-    authorize: ({ request }, page) => page !== panel || !['keys.set', 'keys.status', 'keys.delete', 'vault.setFolder'].includes(request.type),
+    authorize: ({ request }, page) => page !== panel || ![
+      'google.signIn', 'google.status', 'google.projects', 'google.setProject', 'google.signOut',
+      'keys.set', 'keys.status', 'keys.delete', 'vault.setFolder',
+    ].includes(request.type),
   }),
 };

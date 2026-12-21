@@ -143,6 +143,7 @@ test('auth.status never deletes a good replacement written before it acquires th
       set: original.set.bind(original),
       delete: original.delete.bind(original),
       lockChatGptAccount: original.lockChatGptAccount.bind(original),
+      lockGoogleAccount: original.lockGoogleAccount.bind(original),
     },
   };
   expect(await request('auth.status', host)).toMatchObject({ signedIn: true });

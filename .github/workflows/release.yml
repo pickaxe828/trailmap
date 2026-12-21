@@ -142,7 +142,20 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Compile
         working-directory: packages/companion
-        run: bun build --compile --target="bun-$TARGET" src/main.ts --outfile "out/trailmap-companion"
+        env:
+          # Stays off until Google approves the OAuth app; set repository variable TRAILMAP_ENABLE_GOOGLE_OAUTH=true when ready.
+          ENABLE_GOOGLE_OAUTH: ${{ vars.TRAILMAP_ENABLE_GOOGLE_OAUTH }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          defines=()
+          if [ "$ENABLE_GOOGLE_OAUTH" = "true" ] && [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ]; then
+            defines+=(
+              --define "__TRAILMAP_GOOGLE_OAUTH_CLIENT_ID__=$(jq -Rn --arg v "$GOOGLE_OAUTH_CLIENT_ID" '$v')"
+              --define "__TRAILMAP_GOOGLE_OAUTH_CLIENT_SECRET__=$(jq -Rn --arg v "$GOOGLE_OAUTH_CLIENT_SECRET" '$v')"
+            )
+          fi
+          bun build --compile --target="bun-$TARGET" "${defines[@]}" src/main.ts --outfile "out/trailmap-companion"
       # macOS refuses to run an unsigned arm64 binary; an ad-hoc signature is enough for a local executable.
       - name: Ad-hoc sign
         if: runner.os == 'macOS'

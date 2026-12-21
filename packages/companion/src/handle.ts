@@ -1,7 +1,9 @@
 import { ChatGptAuthError, getChatGptAuth } from './auth/auth';
+import { GoogleAuthError, getGoogleCloudAuth } from './auth/google';
 import type { SecretStore } from './secrets';
 import { keyAccount, LlmFailure } from './llm/provider';
 import { complete, invalidateProviderCache, modelCatalog } from './llm/providers';
+import { invalidateVertexCache } from './llm/vertex';
 import { VaultError, type Vault } from './vault';
 import { CompanionRequest, type CompanionEvent, type CompanionRequestType, type CompanionResponse, type ErrorCode, type ModelAttemptResult, type ModelDispatch } from '@trailmap/shared';
 import { ZodError } from 'zod';
@@ -37,7 +39,7 @@ export type Handlers = {
 /** One entry per verb in `CompanionRequest`: adding a verb to the schema fails typecheck until it has a handler. */
 export const defaultHandlers: Handlers = {
   'companion.hello': (request, ctx) => ({
-    type: 'companion.hello', id: request.id, version: COMPANION_VERSION, modelProviders: true, keyedProviders: true,
+    type: 'companion.hello', id: request.id, version: COMPANION_VERSION, modelProviders: true, keyedProviders: true, vertexProvider: true,
     ...(ctx.authorizeDispatch ? { modelAudit: true } : {}),
   }),
   'auth.signIn': async ({ id }, ctx) => ({ type: 'auth.signIn', id, url: await getChatGptAuth(ctx).signIn() }),
@@ -45,6 +47,19 @@ export const defaultHandlers: Handlers = {
   'auth.signOut': async ({ id }, ctx) => ({
     type: 'auth.signOut', id, revocationConfirmed: await getChatGptAuth(ctx).signOut(),
   }),
+  'google.signIn': async ({ id }, ctx) => ({ type: 'google.signIn', id, url: await getGoogleCloudAuth(ctx).signIn() }),
+  'google.status': async ({ id }, ctx) => ({ type: 'google.status', id, ...await getGoogleCloudAuth(ctx).status() }),
+  'google.projects': async ({ id }, ctx) => ({ type: 'google.projects', id, projects: await getGoogleCloudAuth(ctx).listProjects() }),
+  'google.setProject': async ({ id, projectId }, ctx) => {
+    const saved = await getGoogleCloudAuth(ctx).setProject(projectId);
+    invalidateVertexCache(ctx);
+    return { type: 'google.setProject', id, projectId: saved };
+  },
+  'google.signOut': async ({ id }, ctx) => {
+    const revocationConfirmed = await getGoogleCloudAuth(ctx).signOut();
+    invalidateVertexCache(ctx);
+    return { type: 'google.signOut', id, revocationConfirmed };
+  },
   'keys.set': async ({ id, type, provider, key }, ctx) => {
     await ctx.secrets.set(keyAccount(provider), key);
     invalidateProviderCache(ctx, provider);
@@ -114,7 +129,9 @@ export async function handleMessage(raw: unknown, ctx: CompanionContext): Promis
   try {
     return await handler(request, ctx);
   } catch (error) {
-    if (error instanceof ChatGptAuthError || error instanceof VaultError) return errorReply(request.id, error.code, error.message);
+    if (error instanceof ChatGptAuthError || error instanceof GoogleAuthError || error instanceof VaultError) {
+      return errorReply(request.id, error.code, error.message);
+    }
     if (error instanceof LlmFailure) return {
       type: 'error', id: request.id, code: error.code, message: error.message, ...error.details,
     };

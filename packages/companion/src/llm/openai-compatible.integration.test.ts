@@ -239,7 +239,7 @@ test('OpenRouter falls back to plain instructions when no allowed upstream suppo
   });
 });
 
-test('Gemini: array error bodies, bad-key 400, billing precondition, and a retry floor for 429', async () => {
+test('Gemini: array error bodies, bad-key 400, region refusal, billing precondition, and a retry floor for 429', async () => {
   await saveKey('gemini');
   const reply = async (status: number, body: unknown) => {
     let result: unknown;
@@ -247,6 +247,10 @@ test('Gemini: array error bodies, bad-key 400, billing precondition, and a retry
     return result;
   };
   expect(await reply(400, [{ error: { code: 400, message: 'Please pass a valid API key', status: 'INVALID_ARGUMENT' } }])).toMatchObject({ code: 'invalid_api_key' });
+  expect(await reply(400, [{ error: { code: 400, message: 'User location is not supported for the API use.', status: 'FAILED_PRECONDITION' } }])).toMatchObject({ code: 'region_not_supported' });
+  await withApi('gemini', () => Response.json({ error: { code: 400, message: 'User location is not supported for the API use.', status: 'FAILED_PRECONDITION' } }, { status: 400 }), async () => {
+    expect((await catalogOf()).providers).toContainEqual({ provider: 'gemini', error: 'region_not_supported' });
+  });
   expect(await reply(400, { error: { code: 400, message: 'Billing is not enabled', status: 'FAILED_PRECONDITION' } })).toMatchObject({ code: 'provider_quota_exceeded' });
   expect(await reply(400, [{ error: { code: 400, message: 'bad schema', status: 'INVALID_ARGUMENT' } }])).toMatchObject({ code: 'provider_rejected' });
   expect(await reply(429, [{ error: { code: 429, message: 'quota', status: 'RESOURCE_EXHAUSTED' } }])).toMatchObject({ code: 'provider_rate_limited', retryAfterMs: 60_000 });

@@ -22,5 +22,18 @@ test('responses can be hello answers or typed errors; errors need a known code',
 test('the companion can push events', () => {
   expect(CompanionEvent.safeParse({ type: 'event', name: 'companion.ready', version: '1.2.3' }).success).toBe(true);
   expect(CompanionEvent.safeParse({ type: 'event', name: 'companion.fatal', message: 'boom' }).success).toBe(true);
+  expect(CompanionEvent.safeParse({ type: 'event', name: 'google.completed' }).success).toBe(true);
+  expect(CompanionEvent.safeParse({ type: 'event', name: 'google.changed' }).success).toBe(true);
+  expect(CompanionEvent.safeParse({ type: 'event', name: 'google.failed', message: 'nope' }).success).toBe(true);
   expect(CompanionEvent.safeParse({ type: 'event', name: 'nope' }).success).toBe(false);
+});
+
+test('google.setProject validates Google Cloud project IDs strictly and vertexProvider is allowed in hello', () => {
+  expect(CompanionRequest.safeParse({ type: 'google.setProject', id: 'r1', projectId: 'my-trailmap-1' }).success).toBe(true);
+  expect(CompanionRequest.safeParse({ type: 'google.setProject', id: 'r1', projectId: '../other' }).success).toBe(false);
+  expect(CompanionRequest.safeParse({ type: 'google.setProject', id: 'r1', projectId: 'UPPERCASE' }).success).toBe(false);
+  expect(CompanionResponse.safeParse({ type: 'companion.hello', id: 'r1', version: '1.0.0', vertexProvider: true }).success).toBe(true);
+  expect(CompanionResponse.safeParse({
+    type: 'error', id: 'r1', code: 'api_not_enabled', message: 'Enable Vertex AI', projectId: 'my-trailmap-1',
+  }).success).toBe(true);
 });

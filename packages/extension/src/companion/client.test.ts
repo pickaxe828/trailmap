@@ -94,6 +94,42 @@ test('a companion with keyedProviders allows keys.delete', async () => {
   expect(await reply).toEqual({ type: 'keys.delete', id, keySet: false });
 });
 
+test('a companion with keyedProviders but without vertexProvider refuses vertex routes, keys and google.* verbs', async () => {
+  client.start();
+  transport.latest.receive({ type: 'companion.hello', id: 'id1', version: '9.9.9', modelAudit: true, modelProviders: true, keyedProviders: true });
+  const replies = [
+    client.request('llm.complete', {
+      provider: 'vertex', task: 'page_enrichment', auditId: crypto.randomUUID(), input: 'Page text', instructions: 'Summarize.',
+      schema: {}, schemaName: 'page_enrichment',
+    }),
+    client.request('keys.set', { provider: 'vertex', key: 'AQ.fixture' }),
+    client.request('keys.status', { provider: 'vertex' }),
+    client.request('keys.delete', { provider: 'vertex' }),
+    client.request('google.status', {}),
+    client.request('google.signIn', {}),
+    client.request('google.projects', {}),
+    client.request('google.setProject', { projectId: 'my-project-1' }),
+    client.request('google.signOut', {}),
+  ];
+  client.stop();
+  for (const reply of replies) {
+    await expect(reply).rejects.toMatchObject({ code: 'not_connected', message: expect.stringContaining('Update the companion') });
+  }
+  expect(transport.latest.sent).toEqual([{ type: 'companion.hello', id: 'id1' }]);
+});
+
+test('a companion with vertexProvider advertises it in status and forwards google.* requests', async () => {
+  client.start();
+  transport.latest.receive({
+    type: 'companion.hello', id: 'id1', version: '9.9.9', modelAudit: true, modelProviders: true, keyedProviders: true, vertexProvider: true,
+  });
+  expect(client.status).toEqual({ state: 'connected', version: '9.9.9', keyedProviders: true, vertexProvider: true });
+  const reply = client.request('google.status', {});
+  const id = transport.latest.lastId;
+  transport.latest.receive({ type: 'google.status', id, configured: true, signedIn: false, email: null, projectId: null, signingIn: false });
+  expect(await reply).toMatchObject({ type: 'google.status', configured: true, signedIn: false });
+});
+
 test('request() sends a typed request and resolves with the matching response', async () => {
   connect();
   const reply = client.request('companion.hello', {});

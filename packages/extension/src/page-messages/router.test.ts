@@ -72,6 +72,11 @@ const cases: RouteCase[] = [
   { route: 'relay', input: relay('keys.status', { provider: 'anthropic' }), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
   { route: 'relay', input: relay('keys.set', { provider: 'anthropic', key: 'placeholder' }), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
   { route: 'relay', input: relay('keys.delete', { provider: 'gemini' }), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
+  { route: 'relay', input: relay('google.status'), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
+  { route: 'relay', input: relay('google.signIn'), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
+  { route: 'relay', input: relay('google.projects'), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
+  { route: 'relay', input: relay('google.setProject', { projectId: 'my-project-1' }), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
+  { route: 'relay', input: relay('google.signOut'), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
   { route: 'relay', input: relay('vault.setFolder'), id: 'own', frame: 'unchecked', oldPages: settingsPages, url: 'suffix' },
 ];
 

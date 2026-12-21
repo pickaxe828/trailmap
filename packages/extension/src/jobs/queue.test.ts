@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { openTrailmapDb, type TrailmapDb } from '../db/db';
 import { CompanionRequestError } from '../companion/client';
-import { enqueueJob, JobQueue, JOB_LEASE_MS, JOB_PRIORITY, type JobPriority } from './queue';
+import { enqueueJob, jobId, JobQueue, JOB_LEASE_MS, JOB_PRIORITY, type JobPriority } from './queue';
 import { discardJobs } from './testing';
 
 let db: TrailmapDb;
@@ -168,6 +168,14 @@ test('Retry now makes backed-off and failed model jobs due without disturbing a 
   await worker(async () => { throw new CompanionRequestError('not_signed_in', 'sign in'); }).runNext();
   expect(await queue.retryNow('page_enrichment', { provider: 'chatgpt' })).toBe(0);
   expect(await queue.runNext()).toBe(false);
+});
+
+test('not_signed_in on Vertex AI marks the job failed without holding ChatGPT jobs', async () => {
+  await enqueue('vertex-job');
+  const queue = worker(async () => { throw new CompanionRequestError('not_signed_in', 'Sign in with Google Cloud'); });
+  expect(await queue.runNext(() => ({ provider: 'vertex' }))).toBe(true);
+  expect(await db.jobs.get(jobId('page_enrichment', 'vertex-job'))).toMatchObject({ status: 'failed', lastProvider: 'vertex' });
+  expect(await db.queueHolds.get('ai')).toBeUndefined();
 });
 
 test('a temporary error uses the retry hint and lets the next ready job run', async () => {
