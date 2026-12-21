@@ -2,7 +2,13 @@ import type { LlmModel, LlmTaskGroup } from '@trailmap/shared';
 
 const SLUG = /^gemini-(\d+(?:\.\d+)*)-(flash-lite|flash)$/;
 const NOTES_PREFERRED = 'gemini-helium';
+const GEMINI_NOT_TEXT = /embedding|tts|image|live|transcribe|omni|robotics|decision|nano-banana|veo|lyria|genie|native-audio|computer-use/;
 const versionOrder = new Intl.Collator('en', { numeric: true });
+
+/** Keeps only first-party Gemini text-generation model ids, shared by Gemini API and Gemini platform (Vertex AI). */
+export function isGeminiTextModel(id: string): boolean {
+  return id.startsWith('gemini-') && !GEMINI_NOT_TEXT.test(id);
+}
 
 function newest(models: readonly LlmModel[], tier: 'flash-lite' | 'flash') {
   let best: { model: LlmModel; version: string } | undefined;

@@ -22,6 +22,7 @@ beforeEach(() => {
       set: async (key, value) => { secrets.set(key, value); },
       delete: async (key) => { secrets.delete(key); },
       lockChatGptAccount: (work) => work(),
+      lockGoogleAccount: (work) => work(),
     },
   };
 });
@@ -193,7 +194,7 @@ test('lists displayable models from every connected provider and retains ChatGPT
     providers: [
       { provider: 'chatgpt', defaultModels: { extraction: 'visible', notes: 'visible' } },
       { provider: 'anthropic' }, { provider: 'ollama' },
-      { provider: 'openrouter', error: 'api_key_missing' }, { provider: 'gemini', error: 'api_key_missing' }, { provider: 'opencode', error: 'api_key_missing' },
+      { provider: 'openrouter', error: 'api_key_missing' }, { provider: 'gemini', error: 'api_key_missing' }, { provider: 'opencode', error: 'api_key_missing' }, { provider: 'vertex', error: 'api_key_missing' },
     ],
   });
   expect(await complete({ model: undefined })).toMatchObject({ type: 'llm.complete', output: { summary: 'A Page' } });

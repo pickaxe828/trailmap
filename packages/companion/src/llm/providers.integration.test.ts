@@ -7,7 +7,7 @@ import { handleMessage, type CompanionContext } from '../handle';
 import { FileSecretStore } from '../secrets';
 
 const fakeKey = 'fixture-only-anthropic-key';
-const NEW_PROVIDERS_MISSING_KEY = (['openrouter', 'gemini', 'opencode'] as const).map((provider) => ({ provider, error: 'api_key_missing' }));
+const NEW_PROVIDERS_MISSING_KEY = (['openrouter', 'gemini', 'opencode', 'vertex'] as const).map((provider) => ({ provider, error: 'api_key_missing' }));
 const logs: string[] = [];
 let dir: string;
 let ctx: CompanionContext;

@@ -3,7 +3,10 @@ import { COMPANION_VERSION, handleFrame, handleMessage, type CompanionContext } 
 
 const ctx: CompanionContext = {
   env: {},
-  secrets: { get: async () => null, set: async () => {}, delete: async () => {}, lockChatGptAccount: (work) => work() },
+  secrets: {
+    get: async () => null, set: async () => {}, delete: async () => {},
+    lockChatGptAccount: (work) => work(), lockGoogleAccount: (work) => work(),
+  },
   log: () => {},
 };
 
@@ -14,6 +17,7 @@ test('answers companion.hello with its version', async () => {
     version: COMPANION_VERSION,
     modelProviders: true,
     keyedProviders: true,
+    vertexProvider: true,
   });
 });
 

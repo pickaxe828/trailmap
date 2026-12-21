@@ -15,6 +15,7 @@ export interface SecretStore {
   set(account: string, value: string): Promise<void>;
   delete(account: string): Promise<void>;
   lockChatGptAccount<T>(work: () => Promise<T>): Promise<T>;
+  lockGoogleAccount<T>(work: () => Promise<T>): Promise<T>;
 }
 
 function readIfPresent(path: string): Buffer | null {
@@ -71,6 +72,10 @@ export class FileSecretStore implements SecretStore {
 
   lockChatGptAccount<T>(work: () => Promise<T>) {
     return withFileLock(`${this.path}.chatgpt.lock`, work);
+  }
+
+  lockGoogleAccount<T>(work: () => Promise<T>) {
+    return withFileLock(`${this.path}.google.lock`, work);
   }
 }
 
@@ -142,6 +147,10 @@ export class KeychainSecretStore implements SecretStore {
   lockChatGptAccount<T>(work: () => Promise<T>) {
     // Keep the same lock across browser hosts, including hosts still using legacy Keychain items.
     return withFileLock(join(homedir(), '.trailmap', 'chatgpt-keychain.lock'), work);
+  }
+
+  lockGoogleAccount<T>(work: () => Promise<T>) {
+    return withFileLock(join(homedir(), '.trailmap', 'google-keychain.lock'), work);
   }
 
   private lockWrites<T>(work: () => Promise<T>) {

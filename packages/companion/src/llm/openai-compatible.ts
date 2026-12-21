@@ -60,7 +60,7 @@ function hashKey(key: string): string {
 }
 
 export function invalidateCompatibleCache(ctx: CompanionContext, provider: KeyedProviderId) {
-  if (provider === 'anthropic') return;
+  if (provider === 'anthropic' || provider === 'vertex') return;
   const state = cacheByContext.get(ctx);
   if (!state) return;
   state.entries.delete(provider);
